@@ -91,9 +91,10 @@
      * Semzee Budget — Complete Single-File Personal & Shared Budget Tracker
      * Stores all data locally in localStorage so it works offline on GitHub Pages + iPhone Safari.
      */
-    const STORAGE_KEY = 'semzee_budget_v8_state';
-    const RESET_FLAG_KEY = 'semzee_budget_v8_reset_flag';
+    const STORAGE_KEY = 'semzee_budget_v9_state';
+    const RESET_FLAG_KEY = 'semzee_budget_v9_reset_flag';
     const LEGACY_KEYS = [
+      'semzee_budget_v8_state',
       'semzee_budget_v7_state',
       'semzee_budget_v6_state',
       'semzee_budget_v5_state',
@@ -154,6 +155,16 @@
       }
       const lastDay = new Date(yyyy, now.getMonth() + 1, 0).getDate();
       return { from: `${yyyy}-${mm}-16`, to: `${yyyy}-${mm}-${String(lastDay).padStart(2, '0')}` };
+    }
+
+    function currentMonthCutoffLabels() {
+      const now = new Date();
+      const monthName = now.toLocaleDateString('en-US', { month: 'short' });
+      const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+      return {
+        first: `${monthName} 1–15`,
+        second: `${monthName} 16–${lastDay}`
+      };
     }
 
     function formatShortDate(isoDate) {
@@ -228,6 +239,11 @@
       const m = String(name || '').match(/^\s*\[(\d+\/\d+)\]\s*(.*)$/);
       if (!m) return { tag: null, cleanName: String(name || '') };
       return { tag: m[1], cleanName: m[2] || String(name || '') };
+    }
+
+    function isSemPerson(person) {
+      const p = String(person || '').trim().toLowerCase();
+      return p === 'sem' || p === 'semzee';
     }
 
     function uid(prefix = 'id') {
@@ -395,6 +411,7 @@
       return {
         activeTab: 'budget',
         cutoffFilter: 'all',
+        semCutoffExpanded: { '1-15': true, '16-end': false },
         spendRange: {
           preset: '14d',
           from: offsetISO(-14),
@@ -430,9 +447,18 @@
     function createDemoState() {
       const nowIso = new Date().toISOString();
       const today = todayISO();
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const d1 = `${yyyy}-${mm}-08`;
+      const d2 = `${yyyy}-${mm}-12`;
+      const d3 = `${yyyy}-${mm}-20`;
+      const d4 = `${yyyy}-${mm}-25`;
+
       return {
         activeTab: 'budget',
         cutoffFilter: 'all',
+        semCutoffExpanded: { '1-15': true, '16-end': true },
         spendRange: {
           preset: '14d',
           from: offsetISO(-14),
@@ -471,7 +497,7 @@
         },
         accounts: [
           { id: 'acc_eastwest', name: 'EastWest Bank', role: 'Payroll / Spending', isCash: false, balance: 18500, updatedAt: nowIso },
-          { id: 'acc_bdo', name: 'BDO Bank', role: 'VA Job Salary', isCash: false, balance: 12000, updatedAt: nowIso },
+          { id: 'acc_bdo', name: 'BDO Bank', role: 'VA Job Salary', isCash: false, balance: 500, updatedAt: nowIso },
           { id: 'acc_cash', name: 'Cash Wallet', role: 'Physical Cash', isCash: true, balance: 1450, updatedAt: nowIso },
           { id: 'acc_maribank', name: 'MariBank', role: 'Savings', isCash: false, balance: 9500, updatedAt: nowIso }
         ],
@@ -489,26 +515,26 @@
         },
         rawBillingDraft: 'sem-cardboard-200\nedsel-shoes-300\nsem-paper book-400\nnic-keyboard caps-500',
         rawBillingBank: 'BDO',
-        rawBillingDate: '2027-01-12',
+        rawBillingDate: d2,
         billingCards: [
           {
-            id: 'card_bdo_jan12',
+            id: 'card_bdo_cutoff1',
             bank: 'BDO',
-            date: '2027-01-12',
+            date: d2,
             items: [
-              { id: 'it_1', person: 'Nic', name: 'Bag', amount: 100, paidAmount: 0, date: '2027-01-12' },
-              { id: 'it_2', person: 'Nic', name: 'Shoes', amount: 250, paidAmount: 0, date: '2027-01-12' },
-              { id: 'it_3', person: 'Sem', name: '[1/3] Dog food', amount: 300, paidAmount: 0, date: '2027-01-12' }
+              { id: 'it_1', person: 'Nic', name: 'Bag', amount: 100, paidAmount: 0, date: d2, note: '', standby: { active: false, accountId: '', amount: 0, consumed: false } },
+              { id: 'it_2', person: 'Nic', name: 'Shoes', amount: 250, paidAmount: 0, date: d2, note: '', standby: { active: false, accountId: '', amount: 0, consumed: false } },
+              { id: 'it_3', person: 'Sem', name: '[1/3] Dog food', amount: 200, paidAmount: 0, date: d1, note: 'Paycheck EOM covers 1–15', standby: { active: true, accountId: 'acc_bdo', amount: 200, consumed: false } }
             ]
           },
           {
-            id: 'card_maribank_jan15',
+            id: 'card_maribank_cutoff2',
             bank: 'MariBank',
-            date: '2027-01-15',
+            date: d4,
             items: [
-              { id: 'it_4', person: 'Nic', name: 'Case', amount: 150, paidAmount: 0, date: '2027-01-15' },
-              { id: 'it_5', person: 'Nic', name: 'Cable', amount: 120, paidAmount: 120, date: '2027-01-15' },
-              { id: 'it_6', person: 'Edsel', name: '[2/3] Installment', amount: 500, paidAmount: 200, date: '2027-01-15' }
+              { id: 'it_4', person: 'Nic', name: 'Case', amount: 150, paidAmount: 0, date: d4, note: '', standby: { active: false, accountId: '', amount: 0, consumed: false } },
+              { id: 'it_5', person: 'Nic', name: 'Cable', amount: 120, paidAmount: 120, date: d4, note: '', standby: { active: false, accountId: '', amount: 0, consumed: false } },
+              { id: 'it_6', person: 'Sem', name: 'Internet Fiber', amount: 100, paidAmount: 0, date: d3, note: '15th salary cutoff', standby: { active: false, accountId: '', amount: 0, consumed: false } }
             ]
           }
         ]
@@ -553,13 +579,22 @@
               ? card.items.map(it => {
                   const amt = Math.max(0, Number(it.amount) || 0);
                   const paidAmt = Math.min(amt, Math.max(0, Number(it.paidAmount) || 0));
+                  const st = it.standby && typeof it.standby === 'object' ? it.standby : {};
+                  const stAmt = Math.max(0, Number(st.amount) || 0);
                   return {
                     id: String(it.id || uid('it')),
                     person: String(it.person || 'Sem').trim() || 'Sem',
                     name: String(it.name || 'Item').trim() || 'Item',
                     amount: amt,
                     paidAmount: paidAmt,
-                    date: String(it.date || card.date || todayISO())
+                    date: String(it.date || card.date || todayISO()),
+                    note: String(it.note || '').trim(),
+                    standby: {
+                      active: Boolean(st.active && stAmt > 0),
+                      accountId: String(st.accountId || ''),
+                      amount: stAmt,
+                      consumed: Boolean(st.consumed)
+                    }
                   };
                 })
               : []
@@ -600,10 +635,15 @@
             : []);
 
       const sr = raw.spendRange && typeof raw.spendRange === 'object' ? raw.spendRange : {};
+      const sce = raw.semCutoffExpanded && typeof raw.semCutoffExpanded === 'object' ? raw.semCutoffExpanded : {};
 
       return {
         activeTab: ['budget', 'profile', 'reports'].includes(raw.activeTab) ? raw.activeTab : 'budget',
         cutoffFilter: ['all', '1-15', '16-end'].includes(raw.cutoffFilter) ? raw.cutoffFilter : 'all',
+        semCutoffExpanded: {
+          '1-15': sce['1-15'] !== undefined ? Boolean(sce['1-15']) : true,
+          '16-end': sce['16-end'] !== undefined ? Boolean(sce['16-end']) : true
+        },
         spendRange: {
           preset: String(sr.preset || '14d'),
           from: String(sr.from || offsetISO(-14)),
@@ -702,7 +742,7 @@
     }
 
     // ---------------------------------------------------------
-    // Billing, Formula, Cash Attribution & Report Helpers
+    // Standby, Billing, Formula, Cash Attribution & Report Helpers
     // ---------------------------------------------------------
     function getItemPaidAmount(item) {
       const amt = Math.max(0, Number(item?.amount) || 0);
@@ -719,6 +759,105 @@
       return getItemPaidAmount(item) >= amt - 0.005;
     }
 
+    function getStandbyRecordsForAccount(accountId) {
+      const records = [];
+      state.billingCards.forEach(card => {
+        (card.items || []).forEach(item => {
+          const st = item.standby;
+          if (!st || !st.active || st.consumed || st.accountId !== accountId) return;
+          const amount = Math.max(0, Number(st.amount) || 0);
+          if (amount <= 0) return;
+          records.push({
+            cardId: card.id,
+            bank: card.bank,
+            cardDate: card.date,
+            itemId: item.id,
+            person: item.person,
+            name: item.name,
+            dueDate: item.date || card.date,
+            note: item.note || '',
+            amount,
+            item
+          });
+        });
+      });
+      records.sort((a, b) => (parseDueTimestamp(a.dueDate) ?? 9e15) - (parseDueTimestamp(b.dueDate) ?? 9e15));
+      return records;
+    }
+
+    function getAccountStandbyTotal(accountId) {
+      return getStandbyRecordsForAccount(accountId).reduce((sum, r) => sum + r.amount, 0);
+    }
+
+    function getAccountSpendableBalance(acc) {
+      const raw = Number(acc?.balance) || 0;
+      const standby = getAccountStandbyTotal(acc?.id);
+      return Math.max(0, raw - standby);
+    }
+
+    // Sets a standby hold on a bill item and deducts from the bank's raw balance once
+    function setBillStandby(cardId, itemId, accountId, reserveAmount) {
+      const card = state.billingCards.find(c => c.id === cardId);
+      const item = card?.items.find(i => i.id === itemId);
+      const acc = state.accounts.find(a => a.id === accountId);
+      if (!card || !item || !acc) return { ok: false, message: 'Missing card, item, or bank.' };
+
+      const amt = Math.max(0, Number(reserveAmount) || 0);
+      if (amt <= 0) return { ok: false, message: 'Enter a valid standby amount.' };
+
+      // Release any prior standby hold first so switching banks/amounts stays exact
+      if (item.standby?.active && !item.standby.consumed) {
+        releaseBillStandby(cardId, itemId, true);
+      }
+
+      if (acc.balance < amt - 0.005) {
+        return { ok: false, message: `Insufficient balance in ${acc.name} (${formatPeso(acc.balance)}).` };
+      }
+
+      acc.balance = Number((acc.balance - amt).toFixed(2));
+      acc.updatedAt = new Date().toISOString();
+      item.standby = {
+        active: true,
+        accountId: acc.id,
+        amount: amt,
+        consumed: false
+      };
+      return { ok: true, message: `Reserved ${formatPeso(amt)} on ${acc.name} (Standby).` };
+    }
+
+    // Releases an unconsumed standby hold back into the bank's balance
+    function releaseBillStandby(cardId, itemId, silent = false) {
+      const card = state.billingCards.find(c => c.id === cardId);
+      const item = card?.items.find(i => i.id === itemId);
+      if (!card || !item || !item.standby?.active || item.standby.consumed) return false;
+
+      const acc = state.accounts.find(a => a.id === item.standby.accountId);
+      const amt = Math.max(0, Number(item.standby.amount) || 0);
+      if (acc && amt > 0) {
+        acc.balance = Number((acc.balance + amt).toFixed(2));
+        acc.updatedAt = new Date().toISOString();
+      }
+      item.standby = { active: false, accountId: '', amount: 0, consumed: false };
+      if (!silent) showToast(`Released ${formatPeso(amt)} standby back to ${acc?.name || 'bank'}.`, 'success');
+      return true;
+    }
+
+    // Marks a bill item paid and consumes its standby hold without double-deducting
+    function markBillItemPaidAndConsumeStandby(cardId, itemId) {
+      const card = state.billingCards.find(c => c.id === cardId);
+      const item = card?.items.find(i => i.id === itemId);
+      if (!card || !item) return;
+
+      item.paidAmount = item.amount;
+      if (item.standby?.active && !item.standby.consumed) {
+        item.standby.consumed = true;
+        item.standby.active = false;
+        showToast('Marked paid & consumed standby hold (no double deduction).', 'success');
+      } else {
+        showToast('Marked item as paid.', 'success');
+      }
+    }
+
     function matchesCutoff(isoDate) {
       if (state.cutoffFilter === 'all') return true;
       return getCutoffKey(isoDate) === state.cutoffFilter;
@@ -730,7 +869,7 @@
       let remaining = 0;
       state.billingCards.forEach(card => {
         (card.items || []).forEach(item => {
-          if (String(item.person || '').toLowerCase() !== 'sem') return;
+          if (!isSemPerson(item.person)) return;
           const dt = item.date || card.date;
           if (!matchesCutoff(dt)) return;
           total += Number(item.amount) || 0;
@@ -746,12 +885,13 @@
       const terms = [];
       state.accounts.forEach(acc => {
         const sign = state.formula.signs[acc.id] || 'off';
+        const spendable = getAccountSpendableBalance(acc);
         if (sign === '+') {
-          total += Number(acc.balance) || 0;
-          terms.push({ sign: '+', acc });
+          total += spendable;
+          terms.push({ sign: '+', acc, spendable });
         } else if (sign === '-') {
-          total -= Number(acc.balance) || 0;
-          terms.push({ sign: '-', acc });
+          total -= spendable;
+          terms.push({ sign: '-', acc, spendable });
         }
       });
       if (state.formula.subtractUnpaidSemBills) {
@@ -799,7 +939,7 @@
       const logs = (state.spendLogs || []).filter(log => {
         const dt = log.date || todayISO();
         if (dt < start || dt > end) return false;
-        if (state.spendRange.myShareOnly && String(log.person || 'Sem').toLowerCase() !== 'sem') return false;
+        if (state.spendRange.myShareOnly && !isSemPerson(log.person || 'Sem')) return false;
         return true;
       });
 
@@ -1182,8 +1322,8 @@
 
       const breakdownRows = formulaCalc.terms.map(t => `
         <div class="flex items-center justify-between text-xs">
-          <span class="text-[#B8AFA3]">${t.sign === '+' ? '+' : '−'} ${escapeHtml(t.acc.name)}</span>
-          <span class="font-semibold tabular-nums ${t.sign === '+' ? 'text-[#F5EFE6]' : 'text-[#E69A8B]'}">${escapeHtml(formatPeso(t.acc.balance))}</span>
+          <span class="text-[#B8AFA3]">${t.sign === '+' ? '+' : '−'} ${escapeHtml(t.acc.name)} (spendable)</span>
+          <span class="font-semibold tabular-nums ${t.sign === '+' ? 'text-[#F5EFE6]' : 'text-[#E69A8B]'}">${escapeHtml(formatPeso(t.spendable))}</span>
         </div>
       `).join('');
 
@@ -1298,6 +1438,84 @@
         </section>
       `;
 
+      // Two personal "SEM" cutoff cards only (1–15 and 16–End)
+      const labels = currentMonthCutoffLabels();
+      const semCutoffs = [
+        { key: '1-15', title: `My Bills: ${labels.first}`, hint: 'Paid by End-of-Month Salary' },
+        { key: '16-end', title: `My Bills: ${labels.second}`, hint: 'Paid by 15th Salary' }
+      ];
+
+      const semCardsHtml = semCutoffs.map(cut => {
+        const items = [];
+        getSortedBillingCards(state.billingCards).forEach(card => {
+          (card.items || []).forEach(item => {
+            if (!isSemPerson(item.person)) return;
+            const due = item.date || card.date;
+            if (getCutoffKey(due) !== cut.key) return;
+            items.push({ card, item, due });
+          });
+        });
+        items.sort((a, b) => (parseDueTimestamp(a.due) ?? 9e15) - (parseDueTimestamp(b.due) ?? 9e15));
+
+        const total = items.reduce((s, x) => s + (Number(x.item.amount) || 0), 0);
+        const rem = items.reduce((s, x) => s + getItemRemaining(x.item), 0);
+        const isOpen = Boolean(state.semCutoffExpanded[cut.key]);
+
+        return `
+          <div class="rounded-2xl border border-[#E8DFD1] bg-white p-4">
+            <button type="button" data-toggle-sem-cutoff="${cut.key}" class="w-full flex items-center justify-between gap-3 text-left">
+              <div>
+                <div class="text-sm font-bold text-[#2E2A26]">${escapeHtml(cut.title)}</div>
+                <div class="text-[11px] text-[#766B5D]">${escapeHtml(cut.hint)} • ${items.length} item${items.length === 1 ? '' : 's'}</div>
+              </div>
+              <div class="text-right tabular-nums">
+                <div class="text-sm font-extrabold text-[#2E2A26]">${escapeHtml(formatPeso(total))}</div>
+                <div class="text-[11px] ${rem > 0 ? 'text-[#B55D4C]' : 'text-[#5D7A64]'}">${rem > 0 ? `Rem ${escapeHtml(formatPeso(rem))}` : 'Settled'} ${isOpen ? '▴' : '▾'}</div>
+              </div>
+            </button>
+            ${isOpen ? `
+              <div class="mt-3 pt-3 border-t border-[#F0E9DE] space-y-2">
+                ${items.length ? items.map(({ card, item, due }) => {
+                  const paid = isItemFullyPaid(item);
+                  const st = item.standby;
+                  const stBank = st?.active && !st.consumed ? state.accounts.find(a => a.id === st.accountId) : null;
+                  return `
+                    <div class="rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] p-3 space-y-1.5">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                          <div class="text-xs font-bold text-[#2E2A26] ${paid ? 'line-through text-[#8C8275]' : ''}">${escapeHtml(item.name)}</div>
+                          <div class="text-[11px] text-[#766B5D]">Due: ${escapeHtml(formatShortDate(due))} • ${escapeHtml(card.bank)}</div>
+                          ${item.note ? `<div class="text-[11px] text-[#5A5045] italic">${escapeHtml(item.note)}</div>` : ''}
+                        </div>
+                        <div class="text-right shrink-0 tabular-nums">
+                          <div class="text-xs font-extrabold">${escapeHtml(formatPeso(item.amount))}</div>
+                          ${stBank ? `<button type="button" data-open-standby-modal="${escapeHtml(stBank.id)}" class="mt-0.5 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]">Standby ${escapeHtml(formatPeso(st.amount))} (${escapeHtml(stBank.name)})</button>` : ''}
+                        </div>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        ${!paid ? `<button type="button" data-standby-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-lg border border-[#E7D8B9] bg-[#FFF9EC] px-2.5 py-1 text-[11px] font-semibold text-[#6E5320]">${stBank ? 'Change Standby' : 'Payment Standby'}</button>` : ''}
+                        ${stBank ? `<button type="button" data-release-standby="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-lg border border-[#E8DFD1] bg-white px-2.5 py-1 text-[11px] font-semibold">Release</button>` : ''}
+                        ${!paid ? `<button type="button" data-pay-sem-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-lg bg-[#5D7A64] px-2.5 py-1 text-[11px] font-semibold text-white">Mark Paid</button>` : '<span class="text-[11px] font-semibold text-[#5D7A64]">✓ Paid</span>'}
+                      </div>
+                    </div>
+                  `;
+                }).join('') : `<div class="rounded-xl border border-dashed border-[#E8DFD1] p-3 text-center text-xs text-[#766B5D]">No SEM bills in this cutoff.</div>`}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+
+      const semCutoffsSectionHtml = `
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3">
+          <div>
+            <h2 class="text-base font-bold text-[#2E2A26]">My Bills (SEM Cut-offs)</h2>
+            <p class="text-xs text-[#766B5D]">Two cut-offs only • Tap to view exact due dates, notes &amp; Payment Standby.</p>
+          </div>
+          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">${semCardsHtml}</div>
+        </section>
+      `;
+
       const accountCardsHtml = state.accounts.map(acc => {
         const sign = state.formula.signs[acc.id] || 'off';
         const badge = sign === '+'
@@ -1306,11 +1524,15 @@
             ? `<span class="rounded-full bg-[#FBEAE7] px-2 py-0.5 text-[10px] font-bold text-[#9C3F2E]">−</span>`
             : `<span class="rounded-full bg-[#F4EFE6] px-2 py-0.5 text-[10px] font-medium text-[#766B5D]">Off</span>`;
 
+        const standbyTotal = getAccountStandbyTotal(acc.id);
+        const spendable = getAccountSpendableBalance(acc);
+        const hasStandby = standbyTotal > 0;
+
         return `
-          <div class="rounded-2xl border border-[#E8DFD1] bg-white p-4 flex flex-col justify-between gap-3">
+          <div class="rounded-2xl border ${hasStandby ? 'border-[#E6C78A]' : 'border-[#E8DFD1]'} bg-white p-4 flex flex-col justify-between gap-3">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
+                <div class="flex items-center gap-1.5 flex-wrap">
                   <h3 class="truncate text-sm font-bold text-[#2E2A26]">${escapeHtml(acc.name)}</h3>
                   ${acc.isCash ? '<span class="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]">Cash</span>' : ''}
                   ${badge}
@@ -1322,7 +1544,15 @@
                 <button type="button" data-delete-account="${escapeHtml(acc.id)}" class="rounded-lg border border-[#F0D8D3] bg-[#FDF6F5] px-2 py-1 text-[11px] text-[#B55D4C]">×</button>
               </div>
             </div>
-            <div class="text-2xl font-extrabold tabular-nums text-[#2E2A26]">${escapeHtml(formatPeso(acc.balance))}</div>
+
+            <div class="space-y-1">
+              <div class="text-2xl font-extrabold tabular-nums text-[#2E2A26]">${escapeHtml(formatPeso(spendable))}</div>
+              <div class="text-[11px] text-[#766B5D] tabular-nums">
+                Total: ${escapeHtml(formatPeso(acc.balance))}
+                ${hasStandby ? ` • <button type="button" data-open-standby-modal="${escapeHtml(acc.id)}" class="font-bold text-[#92400E] underline underline-offset-2">Standby ${escapeHtml(formatPeso(standbyTotal))} (Tap)</button>` : ''}
+              </div>
+            </div>
+
             <div class="flex flex-wrap gap-1.5">
               <button type="button" data-tx-account="${escapeHtml(acc.id)}::add" class="flex-1 rounded-xl bg-[#EEF6F0] px-2.5 py-2 text-xs font-semibold text-[#2D5A3B]">+ Add</button>
               <button type="button" data-tx-account="${escapeHtml(acc.id)}::minus" class="flex-1 rounded-xl bg-[#FDF0ED] px-2.5 py-2 text-xs font-semibold text-[#9E3F2F]">− Minus</button>
@@ -1338,7 +1568,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-base font-bold text-[#2E2A26]">Banks &amp; Cash Wallets</h2>
-              <p class="text-xs text-[#766B5D]">Use <strong>Cash</strong> to withdraw from a bank into your cash wallet.</p>
+              <p class="text-xs text-[#766B5D]">Cards with <strong>Standby</strong> show spendable balance &amp; open breakdown on tap.</p>
             </div>
             <div class="flex items-center gap-1.5">
               <button type="button" id="btn-manage-people" class="rounded-full border border-[#E8DFD1] bg-white px-3 py-1.5 text-xs font-semibold">👥 ${state.people.length}</button>
@@ -1451,8 +1681,11 @@
                         const rem = getItemRemaining(item);
                         const { tag, cleanName } = extractInstallmentBadge(item.name);
                         const isCheckedSel = Boolean(selectedMap[item.id]);
+                        const stBank = item.standby?.active && !item.standby.consumed
+                          ? state.accounts.find(a => a.id === item.standby.accountId)
+                          : null;
                         return `
-                          <div class="rounded-xl border border-[#E8DFD1] bg-white px-3 py-2.5 space-y-1">
+                          <div id="bill-item-${escapeHtml(item.id)}" class="rounded-xl border border-[#E8DFD1] bg-white px-3 py-2.5 space-y-1.5">
                             <div class="flex items-start justify-between gap-2">
                               <div class="flex items-start gap-2 min-w-0">
                                 <input type="checkbox" data-select-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" ${isCheckedSel ? 'checked' : ''} class="mt-0.5 h-4 w-4 shrink-0 accent-[#2E2A26]" title="Select for bulk delete" />
@@ -1466,9 +1699,12 @@
                                 ${!paid ? `<button type="button" data-partial-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="mt-0.5 rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-2 py-0.5 text-[10px] font-semibold text-[#B55D4C]">Rem ${escapeHtml(formatPeso(rem))}</button>` : '<span class="text-[10px] font-semibold text-[#5D7A64]">Paid</span>'}
                               </div>
                             </div>
-                            <div class="flex items-center gap-2 pl-12 text-[10px] text-[#766B5D]">
-                              ${tag ? `<span class="rounded-md bg-[#F4EFE6] px-1.5 py-0.5 font-bold text-[#5A5045]">${escapeHtml(tag)}</span>` : ''}
-                              <span>${escapeHtml(formatShortDate(item.date || card.date))}</span>
+                            <div class="flex flex-wrap items-center justify-between gap-2 pl-12 text-[10px] text-[#766B5D]">
+                              <div class="flex items-center gap-2">
+                                ${tag ? `<span class="rounded-md bg-[#F4EFE6] px-1.5 py-0.5 font-bold text-[#5A5045]">${escapeHtml(tag)}</span>` : ''}
+                                <span>${escapeHtml(formatShortDate(item.date || card.date))}</span>
+                              </div>
+                              ${!paid ? `<button type="button" data-standby-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-full bg-[#FFF9EC] border border-[#E7D8B9] px-2 py-0.5 font-semibold text-[#6E5320]">${stBank ? `Standby ${escapeHtml(formatPeso(item.standby.amount))}` : 'Standby'}</button>` : ''}
                             </div>
                           </div>
                         `;
@@ -1541,7 +1777,7 @@
         </section>
       `;
 
-      return [heroCardHtml, spendRangeHtml, cutoffBannerHtml, accountsSectionHtml, autoSortSectionHtml, billingCardsSectionHtml, backupSectionHtml].join('');
+      return [heroCardHtml, spendRangeHtml, cutoffBannerHtml, semCutoffsSectionHtml, accountsSectionHtml, autoSortSectionHtml, billingCardsSectionHtml, backupSectionHtml].join('');
     }
 
     function renderApp() {
@@ -1719,6 +1955,41 @@
         btn.addEventListener('click', () => { state.cutoffFilter = btn.getAttribute('data-cutoff') || 'all'; saveState(); renderApp(); });
       });
 
+      document.querySelectorAll('[data-toggle-sem-cutoff]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = btn.getAttribute('data-toggle-sem-cutoff');
+          state.semCutoffExpanded[key] = !state.semCutoffExpanded[key];
+          saveState(); renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-standby-item]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [cid, iid] = (btn.getAttribute('data-standby-item') || '').split('::');
+          openStandbyModal(cid, iid);
+        });
+      });
+
+      document.querySelectorAll('[data-release-standby]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [cid, iid] = (btn.getAttribute('data-release-standby') || '').split('::');
+          releaseBillStandby(cid, iid);
+          saveState(); renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-pay-sem-item]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [cid, iid] = (btn.getAttribute('data-pay-sem-item') || '').split('::');
+          markBillItemPaidAndConsumeStandby(cid, iid);
+          saveState(); renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-open-standby-modal]').forEach(btn => {
+        btn.addEventListener('click', () => openAccountStandbyBreakdownModal(btn.getAttribute('data-open-standby-modal')));
+      });
+
       $('btn-add-account')?.addEventListener('click', () => openAccountModal(null));
       document.querySelectorAll('[data-edit-account]').forEach(btn => btn.addEventListener('click', () => openAccountModal(btn.getAttribute('data-edit-account'))));
       document.querySelectorAll('[data-delete-account]').forEach(btn => {
@@ -1757,7 +2028,11 @@
         const cardId = uid('card');
         state.billingCards.unshift({
           id: cardId, bank, date,
-          items: parsed.map(p => ({ id: uid('it'), person: ensurePersonExists(p.person), name: p.name, amount: p.amount, paidAmount: 0, date }))
+          items: parsed.map(p => ({
+            id: uid('it'), person: ensurePersonExists(p.person), name: p.name,
+            amount: p.amount, paidAmount: 0, date, note: '',
+            standby: { active: false, accountId: '', amount: 0, consumed: false }
+          }))
         });
         state.expandedCards[cardId] = true;
         saveState(); renderApp(); showToast(`Created ${bank} billing card.`, 'success');
@@ -1834,9 +2109,11 @@
       document.querySelectorAll('[data-toggle-item]').forEach(el => {
         el.addEventListener('change', () => {
           const [cid, iid] = (el.getAttribute('data-toggle-item') || '').split('::');
-          const item = state.billingCards.find(c => c.id === cid)?.items.find(i => i.id === iid);
-          if (!item) return;
-          item.paidAmount = el.checked ? item.amount : 0;
+          if (el.checked) markBillItemPaidAndConsumeStandby(cid, iid);
+          else {
+            const item = state.billingCards.find(c => c.id === cid)?.items.find(i => i.id === iid);
+            if (item) item.paidAmount = 0;
+          }
           saveState(); renderApp();
         });
       });
@@ -1865,12 +2142,119 @@
     // ---------------------------------------------------------
     // Modals
     // ---------------------------------------------------------
+    function openStandbyModal(cardId, itemId) {
+      const card = state.billingCards.find(c => c.id === cardId);
+      const item = card?.items.find(i => i.id === itemId);
+      if (!card || !item || !state.accounts.length) {
+        showToast('Add a bank card first to set Payment Standby.', 'error');
+        return;
+      }
+      const rem = getItemRemaining(item);
+      const defaultAmt = item.standby?.active && !item.standby.consumed ? item.standby.amount : rem;
+      const defaultAcc = item.standby?.active && !item.standby.consumed ? item.standby.accountId : state.accounts[0].id;
+
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-lg font-bold">Payment Standby</h3>
+          <button type="button" id="modal-close">✕</button>
+        </div>
+        <p class="text-xs text-[#766B5D] mb-3">Reserve money for <strong>${escapeHtml(item.name)}</strong> (Due ${escapeHtml(formatShortDate(item.date || card.date))}). Deducts from spendable balance right away.</p>
+        <div class="space-y-3">
+          <div>
+            <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Bank / Wallet</label>
+            <select id="st-account" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">
+              ${state.accounts.map(a => `<option value="${escapeHtml(a.id)}" ${a.id === defaultAcc ? 'selected' : ''}>${escapeHtml(a.name)} (Bal: ${escapeHtml(formatPeso(a.balance))})</option>`).join('')}
+            </select>
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Standby Amount (₱)</label>
+            <input id="st-amount" type="number" step="0.01" min="0.01" value="${defaultAmt.toFixed(2)}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          </div>
+          <button type="button" id="st-confirm" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Reserve Standby</button>
+        </div>
+      `);
+      $('modal-close')?.addEventListener('click', closeModal);
+      $('st-confirm')?.addEventListener('click', () => {
+        const accId = $('st-account')?.value || '';
+        const amt = Number($('st-amount')?.value || 0);
+        const res = setBillStandby(cardId, itemId, accId, amt);
+        if (!res.ok) { showToast(res.message, 'error'); return; }
+        saveState(); closeModal(); renderApp(); showToast(res.message, 'success');
+      });
+    }
+
+    function openAccountStandbyBreakdownModal(accountId) {
+      const acc = state.accounts.find(a => a.id === accountId);
+      if (!acc) return;
+      const records = getStandbyRecordsForAccount(accountId);
+      const standbyTotal = records.reduce((s, r) => s + r.amount, 0);
+      const spendable = getAccountSpendableBalance(acc);
+
+      const rowsHtml = records.length
+        ? records.map(r => `
+            <div class="rounded-2xl border border-[#E8DFD1] bg-white p-3 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="text-sm font-bold text-[#2E2A26]">${escapeHtml(r.name)}</div>
+                  <div class="text-[11px] text-[#766B5D]">${escapeHtml(r.person)} • ${escapeHtml(r.bank)} • Due ${escapeHtml(formatShortDate(r.dueDate))}</div>
+                  ${r.note ? `<div class="text-[11px] text-[#5A5045] italic">${escapeHtml(r.note)}</div>` : ''}
+                </div>
+                <div class="text-sm font-extrabold tabular-nums text-[#92400E]">${escapeHtml(formatPeso(r.amount))}</div>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-sb-release="${escapeHtml(r.cardId)}::${escapeHtml(r.itemId)}" class="rounded-xl border border-[#E8DFD1] bg-[#FAF6F0] px-3 py-1 text-[11px] font-semibold">Release Standby</button>
+                <button type="button" data-sb-paid="${escapeHtml(r.cardId)}::${escapeHtml(r.itemId)}" class="rounded-xl bg-[#5D7A64] px-3 py-1 text-[11px] font-semibold text-white">Mark Paid</button>
+                <button type="button" data-sb-jump="${escapeHtml(r.cardId)}::${escapeHtml(r.itemId)}" class="rounded-xl border border-[#E8DFD1] bg-white px-3 py-1 text-[11px] font-semibold">Jump to Bill</button>
+              </div>
+            </div>
+          `).join('')
+        : `<div class="rounded-2xl border border-dashed border-[#E8DFD1] p-4 text-center text-xs text-[#766B5D]">No active standby holds on this card.</div>`;
+
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-lg font-bold">${escapeHtml(acc.name)} — Standby Breakdown</h3>
+            <p class="text-[11px] text-[#766B5D]">Total ${escapeHtml(formatPeso(acc.balance))} • Standby ${escapeHtml(formatPeso(standbyTotal))} • Spendable ${escapeHtml(formatPeso(spendable))}</p>
+          </div>
+          <button type="button" id="modal-close">✕</button>
+        </div>
+        <div class="space-y-2.5">${rowsHtml}</div>
+      `);
+
+      $('modal-close')?.addEventListener('click', closeModal);
+      document.querySelectorAll('[data-sb-release]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [cid, iid] = (btn.getAttribute('data-sb-release') || '').split('::');
+          releaseBillStandby(cid, iid);
+          saveState(); renderApp(); openAccountStandbyBreakdownModal(accountId);
+        });
+      });
+      document.querySelectorAll('[data-sb-paid]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [cid, iid] = (btn.getAttribute('data-sb-paid') || '').split('::');
+          markBillItemPaidAndConsumeStandby(cid, iid);
+          saveState(); renderApp(); openAccountStandbyBreakdownModal(accountId);
+        });
+      });
+      document.querySelectorAll('[data-sb-jump]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [cid, iid] = (btn.getAttribute('data-sb-jump') || '').split('::');
+          state.expandedCards[cid] = true;
+          saveState(); closeModal(); renderApp();
+          setTimeout(() => {
+            document.getElementById(`bill-item-${iid}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 80);
+        });
+      });
+    }
+
     function openFormulaModal() {
       const rows = state.accounts.map(acc => {
         const sign = state.formula.signs[acc.id] || 'off';
+        const spendable = getAccountSpendableBalance(acc);
         return `
           <div class="flex items-center justify-between gap-2 rounded-2xl border border-[#E8DFD1] bg-white px-3.5 py-2.5">
-            <div><div class="text-sm font-semibold">${escapeHtml(acc.name)}</div><div class="text-[11px] text-[#766B5D] tabular-nums">${escapeHtml(formatPeso(acc.balance))}</div></div>
+            <div><div class="text-sm font-semibold">${escapeHtml(acc.name)}</div><div class="text-[11px] text-[#766B5D] tabular-nums">Spendable: ${escapeHtml(formatPeso(spendable))}</div></div>
             <div class="flex gap-1">
               ${['+', '-', 'off'].map(s => `<button type="button" data-formula-sign="${escapeHtml(acc.id)}::${s}" class="rounded-xl px-3 py-1.5 text-xs font-bold ${sign === s ? 'bg-[#2E2A26] text-white' : 'bg-[#FAF6F0] text-[#6D6255]'}">${s === 'off' ? 'Off' : s}</button>`).join('')}
             </div>
@@ -1927,8 +2311,10 @@
     function openTxModal(accountId, mode) {
       const acc = state.accounts.find(a => a.id === accountId);
       if (!acc) return;
+      const spendable = getAccountSpendableBalance(acc);
       openModal(`
         <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">${mode === 'add' ? '+ Add to' : '− Minus from'} ${escapeHtml(acc.name)}</h3><button type="button" id="modal-close">✕</button></div>
+        ${mode === 'minus' ? `<p class="text-[11px] text-[#766B5D] mb-2">Spendable balance: <strong>${escapeHtml(formatPeso(spendable))}</strong></p>` : ''}
         <div class="space-y-3">
           <input id="tx-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
           <input id="tx-label" type="text" placeholder="Label (optional)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
@@ -2108,6 +2494,8 @@
           <select id="it-person" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">${state.people.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('')}</select>
           <input id="it-name" type="text" placeholder="Item name" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
           <input id="it-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="it-date" type="date" value="${escapeHtml(card.date || todayISO())}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="it-note" type="text" placeholder="Note (optional)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
           <button type="button" id="it-save" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Add</button>
         </div>
       `);
@@ -2116,8 +2504,13 @@
         const person = $('it-person')?.value || 'Sem';
         const name = ($('it-name')?.value || '').trim();
         const amount = Number($('it-amount')?.value || 0);
+        const date = $('it-date')?.value || card.date || todayISO();
+        const note = ($('it-note')?.value || '').trim();
         if (!name || !Number.isFinite(amount) || amount <= 0) return;
-        card.items.push({ id: uid('it'), person, name, amount, paidAmount: 0, date: card.date });
+        card.items.push({
+          id: uid('it'), person, name, amount, paidAmount: 0, date, note,
+          standby: { active: false, accountId: '', amount: 0, consumed: false }
+        });
         saveState(); closeModal(); renderApp();
       });
     }
@@ -2138,6 +2531,10 @@
         const addPaid = Number($('partial-amt')?.value || 0);
         if (!Number.isFinite(addPaid) || addPaid <= 0) return;
         item.paidAmount = Math.min(item.amount, getItemPaidAmount(item) + addPaid);
+        if (isItemFullyPaid(item) && item.standby?.active && !item.standby.consumed) {
+          item.standby.consumed = true;
+          item.standby.active = false;
+        }
         saveState(); closeModal(); renderApp();
       });
     }
