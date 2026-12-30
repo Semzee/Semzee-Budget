@@ -91,9 +91,10 @@
      * Semzee Budget — Complete Single-File Personal & Shared Budget Tracker
      * Stores all data locally in localStorage so it works offline on GitHub Pages + iPhone Safari.
      */
-    const STORAGE_KEY = 'semzee_budget_v10_state';
-    const RESET_FLAG_KEY = 'semzee_budget_v10_reset_flag';
+    const STORAGE_KEY = 'semzee_budget_v11_state';
+    const RESET_FLAG_KEY = 'semzee_budget_v11_reset_flag';
     const LEGACY_KEYS = [
+      'semzee_budget_v10_state',
       'semzee_budget_v9_state',
       'semzee_budget_v8_state',
       'semzee_budget_v7_state',
@@ -251,7 +252,8 @@
       return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
     }
 
-    function showToast(message, tone = 'neutral') {
+    // Toast with optional instant Undo action
+    function showToast(message, tone = 'neutral', options = {}) {
       const container = $('toast-container');
       if (!container) return;
       const el = document.createElement('div');
@@ -261,14 +263,31 @@
           : tone === 'error'
             ? 'border-[#E6BCB4] bg-[#FDF1EF] text-[#7F2D20]'
             : 'border-[#DFD5C5] bg-[#2E2A26] text-[#FFFDF9]';
-      el.className = `pointer-events-auto rounded-2xl border px-4 py-2.5 text-xs font-medium shadow-lg transition ${toneClasses}`;
-      el.textContent = message;
+      el.className = `pointer-events-auto flex items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs font-medium shadow-lg transition ${toneClasses}`;
+
+      const span = document.createElement('span');
+      span.textContent = message;
+      el.appendChild(span);
+
+      if (typeof options.onUndo === 'function') {
+        const undoBtn = document.createElement('button');
+        undoBtn.type = 'button';
+        undoBtn.className = 'rounded-lg bg-[#FFFDF9] px-2.5 py-1 text-[11px] font-bold text-[#2E2A26] shadow-xs hover:bg-[#F4EFE6]';
+        undoBtn.textContent = options.undoLabel || 'Undo';
+        undoBtn.addEventListener('click', () => {
+          options.onUndo();
+          el.remove();
+        });
+        el.appendChild(undoBtn);
+      }
+
       container.appendChild(el);
+      const duration = typeof options.onUndo === 'function' ? 5200 : 2600;
       setTimeout(() => {
         el.style.opacity = '0';
         el.style.transform = 'translateY(6px)';
         setTimeout(() => el.remove(), 220);
-      }, 2600);
+      }, duration);
     }
 
     function copyTextToClipboard(text, label = 'Copied!') {
@@ -501,6 +520,7 @@
         activeTab: 'budget',
         cutoffFilter: 'all',
         semCutoffExpanded: { '1-15': true, '16-end': false },
+        semBankExpanded: {},
         spendRange: {
           preset: '14d',
           from: offsetISO(-14),
@@ -548,6 +568,7 @@
         activeTab: 'budget',
         cutoffFilter: 'all',
         semCutoffExpanded: { '1-15': true, '16-end': true },
+        semBankExpanded: {},
         spendRange: {
           preset: '14d',
           from: offsetISO(-14),
@@ -742,6 +763,7 @@
           '1-15': sce['1-15'] !== undefined ? Boolean(sce['1-15']) : true,
           '16-end': sce['16-end'] !== undefined ? Boolean(sce['16-end']) : true
         },
+        semBankExpanded: raw.semBankExpanded && typeof raw.semBankExpanded === 'object' ? raw.semBankExpanded : {},
         spendRange: {
           preset: String(sr.preset || '14d'),
           from: String(sr.from || offsetISO(-14)),
@@ -803,6 +825,43 @@
     let cardFilters = {};
     let cardSelectedItems = {};
 
+    // ---------------------------------------------------------
+    // Snapshot-based Undo / Redo History Stack
+    // ---------------------------------------------------------
+    const MAX_HISTORY = 25;
+    let undoStack = [];
+    let redoStack = [];
+
+    function cloneStateSnapshot() {
+      return JSON.parse(JSON.stringify(state));
+    }
+
+    function pushUndoSnapshot() {
+      undoStack.push(cloneStateSnapshot());
+      if (undoStack.length > MAX_HISTORY) undoStack.shift();
+      redoStack = [];
+    }
+
+    function performUndo() {
+      if (!undoStack.length) return;
+      redoStack.push(cloneStateSnapshot());
+      const prev = undoStack.pop();
+      state = normalizeState(prev);
+      saveState();
+      renderApp();
+      showToast('Undid last action.', 'neutral');
+    }
+
+    function performRedo() {
+      if (!redoStack.length) return;
+      undoStack.push(cloneStateSnapshot());
+      const next = redoStack.pop();
+      state = normalizeState(next);
+      saveState();
+      renderApp();
+      showToast('Redid action.', 'neutral');
+    }
+
     function saveState() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -813,6 +872,7 @@
     }
 
     function hardResetDemo() {
+      pushUndoSnapshot();
       try {
         localStorage.removeItem(STORAGE_KEY);
         LEGACY_KEYS.forEach(k => localStorage.removeItem(k));
@@ -827,6 +887,7 @@
     }
 
     function restoreDemoData() {
+      pushUndoSnapshot();
       try {
         localStorage.removeItem(RESET_FLAG_KEY);
         state = createDemoState();
@@ -900,10 +961,12 @@
       const amt = Math.max(0, Number(reserveAmount) || 0);
       if (amt <= 0) return { ok: false, message: 'Enter a valid standby amount.' };
 
+      pushUndoSnapshot();
       if (card.standby?.active && !card.standby.consumed) {
         releaseGroupStandby(cardId, true);
       }
       if (acc.balance < amt - 0.005) {
+        undoStack.pop();
         return { ok: false, message: `Insufficient balance in ${acc.name} (${formatPeso(acc.balance)}).` };
       }
       acc.balance = Number((acc.balance - amt).toFixed(2));
@@ -915,6 +978,7 @@
     function releaseGroupStandby(cardId, silent = false) {
       const card = state.billingCards.find(c => c.id === cardId);
       if (!card || !card.standby?.active || card.standby.consumed) return false;
+      if (!silent) pushUndoSnapshot();
       const acc = state.accounts.find(a => a.id === card.standby.accountId);
       const amt = Math.max(0, Number(card.standby.amount) || 0);
       if (acc && amt > 0) {
@@ -922,34 +986,17 @@
         acc.updatedAt = new Date().toISOString();
       }
       card.standby = { active: false, accountId: '', amount: 0, consumed: false };
-      if (!silent) showToast(`Released ${formatPeso(amt)} standby back to ${acc?.name || 'bank'}.`, 'success');
+      if (!silent) {
+        showToast(`Released ${formatPeso(amt)} standby back to ${acc?.name || 'bank'}.`, 'success', { onUndo: performUndo });
+      }
       return true;
-    }
-
-    function setBillStandby(cardId, itemId, accountId, reserveAmount) {
-      const card = state.billingCards.find(c => c.id === cardId);
-      const item = card?.items.find(i => i.id === itemId);
-      const acc = state.accounts.find(a => a.id === accountId);
-      if (!card || !item || !acc) return { ok: false, message: 'Missing card, item, or bank.' };
-      const amt = Math.max(0, Number(reserveAmount) || 0);
-      if (amt <= 0) return { ok: false, message: 'Enter a valid standby amount.' };
-
-      if (item.standby?.active && !item.standby.consumed) {
-        releaseBillStandby(cardId, itemId, true);
-      }
-      if (acc.balance < amt - 0.005) {
-        return { ok: false, message: `Insufficient balance in ${acc.name} (${formatPeso(acc.balance)}).` };
-      }
-      acc.balance = Number((acc.balance - amt).toFixed(2));
-      acc.updatedAt = new Date().toISOString();
-      item.standby = { active: true, accountId: acc.id, amount: amt, consumed: false };
-      return { ok: true, message: `Reserved ${formatPeso(amt)} on ${acc.name} (Standby).` };
     }
 
     function releaseBillStandby(cardId, itemId, silent = false) {
       const card = state.billingCards.find(c => c.id === cardId);
       const item = card?.items.find(i => i.id === itemId);
       if (!card || !item || !item.standby?.active || item.standby.consumed) return false;
+      if (!silent) pushUndoSnapshot();
       const acc = state.accounts.find(a => a.id === item.standby.accountId);
       const amt = Math.max(0, Number(item.standby.amount) || 0);
       if (acc && amt > 0) {
@@ -957,7 +1004,9 @@
         acc.updatedAt = new Date().toISOString();
       }
       item.standby = { active: false, accountId: '', amount: 0, consumed: false };
-      if (!silent) showToast(`Released ${formatPeso(amt)} standby back to ${acc?.name || 'bank'}.`, 'success');
+      if (!silent) {
+        showToast(`Released ${formatPeso(amt)} standby back to ${acc?.name || 'bank'}.`, 'success', { onUndo: performUndo });
+      }
       return true;
     }
 
@@ -985,6 +1034,7 @@
       const item = card?.items.find(i => i.id === itemId);
       if (!card || !item) return;
 
+      pushUndoSnapshot();
       const prevPaid = getItemPaidAmount(item);
       const nextPaid = extraPaidAmount === null
         ? item.amount
@@ -1001,9 +1051,11 @@
       if (isItemFullyPaid(item) && item.standby?.active && !item.standby.consumed) {
         item.standby.consumed = true;
         item.standby.active = false;
-        showToast(`Paid (logged ${formatPeso(semDelta)} Sem spend) & consumed standby.`, 'success');
+        showToast(`Paid ${item.name} (logged ${formatPeso(semDelta)} Sem spend).`, 'success', { onUndo: performUndo });
       } else if (semDelta > 0) {
-        showToast(`Recorded payment (logged ${formatPeso(semDelta)} Sem spend).`, 'success');
+        showToast(`Marked ${item.name} paid (logged ${formatPeso(semDelta)} Sem spend).`, 'success', { onUndo: performUndo });
+      } else {
+        showToast(`Marked ${item.name} paid.`, 'success', { onUndo: performUndo });
       }
     }
 
@@ -1011,6 +1063,7 @@
       const card = state.billingCards.find(c => c.id === cardId);
       if (!card) return;
 
+      pushUndoSnapshot();
       let semRemainingDelta = 0;
       (card.items || []).forEach(item => {
         const remFrac = item.amount > 0 ? getItemRemaining(item) / item.amount : 0;
@@ -1031,7 +1084,34 @@
       if (semSpend > 0) {
         recordPersonalSemSpend(`${card.bank} (Whole Bill)`, semSpend, card.date || todayISO(), card.bank, `group_${card.id}_${Date.now()}`);
       }
-      showToast(`Settled ${card.bank} • Logged ${formatPeso(semSpend)} Sem share to spend.`, 'success');
+      showToast(`Settled ${card.bank} • Logged ${formatPeso(semSpend)} Sem share.`, 'success', { onUndo: performUndo });
+    }
+
+    function paySemBankBucket(cutoffKey, bankName) {
+      pushUndoSnapshot();
+      let semSpend = 0;
+      state.billingCards.forEach(card => {
+        if ((card.bank || 'Unassigned') !== bankName) return;
+        (card.items || []).forEach(item => {
+          const share = getPersonAssignedShare(item, 'Sem');
+          if (share <= 0) return;
+          const due = item.date || card.date;
+          if (getCutoffKey(due) !== cutoffKey) return;
+          const remFrac = item.amount > 0 ? getItemRemaining(item) / item.amount : 0;
+          semSpend += share * remFrac;
+          item.paidAmount = item.amount;
+          if (item.standby?.active && !item.standby.consumed) {
+            item.standby.consumed = true;
+            item.standby.active = false;
+          }
+        });
+      });
+
+      const rounded = Number(semSpend.toFixed(2));
+      if (rounded > 0) {
+        recordPersonalSemSpend(`My Bills (${bankName} ${cutoffKey})`, rounded, todayISO(), bankName, `sem_bank_${cutoffKey}_${bankName}_${Date.now()}`);
+      }
+      showToast(`Marked ${bankName} (${cutoffKey}) paid • Logged ${formatPeso(rounded)}.`, 'success', { onUndo: performUndo });
     }
 
     function matchesCutoff(isoDate) {
@@ -1268,9 +1348,11 @@
         { id: 'reports', label: 'Reports' }
       ];
       const avatar = getAvatarPreset(state.profile.avatarId);
+      const canUndo = undoStack.length > 0;
+      const canRedo = redoStack.length > 0;
 
       return `
-        <header class="flex items-center justify-between gap-3 rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] px-4 py-3 shadow-xs">
+        <header class="flex flex-wrap items-center justify-between gap-2.5 rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] px-4 py-3 shadow-xs">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="h-10 w-10 shrink-0 overflow-hidden rounded-2xl border border-[#E8DFD1] ${avatar.anim}">${avatar.svg}</div>
             <div class="min-w-0">
@@ -1278,19 +1360,25 @@
               <div class="truncate text-[11px] text-[#766B5D]">${escapeHtml(state.profile.name || 'Sem')}’s Workspace</div>
             </div>
           </div>
-          <nav class="flex items-center gap-1 rounded-2xl bg-[#F4EFE6] p-1" aria-label="Sections">
-            ${tabs.map(t => `
-              <button
-                type="button"
-                data-tab="${t.id}"
-                class="rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
-                  state.activeTab === t.id
-                    ? 'bg-[#2E2A26] text-[#FFFDF9] shadow-xs'
-                    : 'text-[#6D6255] hover:text-[#2E2A26]'
-                }"
-              >${escapeHtml(t.label)}</button>
-            `).join('')}
-          </nav>
+          <div class="flex items-center gap-1.5">
+            <div class="flex items-center gap-1 rounded-2xl bg-[#F4EFE6] p-1">
+              <button type="button" id="btn-undo" ${canUndo ? '' : 'disabled'} class="rounded-xl px-2.5 py-1 text-[11px] font-bold ${canUndo ? 'bg-white text-[#2E2A26] shadow-2xs' : 'text-[#A69C8E] cursor-not-allowed'}">↶ Undo</button>
+              <button type="button" id="btn-redo" ${canRedo ? '' : 'disabled'} class="rounded-xl px-2.5 py-1 text-[11px] font-bold ${canRedo ? 'bg-white text-[#2E2A26] shadow-2xs' : 'text-[#A69C8E] cursor-not-allowed'}">↷ Redo</button>
+            </div>
+            <nav class="flex items-center gap-1 rounded-2xl bg-[#F4EFE6] p-1" aria-label="Sections">
+              ${tabs.map(t => `
+                <button
+                  type="button"
+                  data-tab="${t.id}"
+                  class="rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                    state.activeTab === t.id
+                      ? 'bg-[#2E2A26] text-[#FFFDF9] shadow-xs'
+                      : 'text-[#6D6255] hover:text-[#2E2A26]'
+                  }"
+                >${escapeHtml(t.label)}</button>
+              `).join('')}
+            </nav>
+          </div>
         </header>
       `;
     }
@@ -1623,7 +1711,7 @@
         </section>
       `;
 
-      // Personal "SEM" cutoff cards (2 only: 1–15 and 16–End) using assigned SEM share
+      // Personal "SEM" cutoff cards (2 only: 1–15 and 16–End), SEPARATED into bank cards inside each cutoff
       const labels = currentMonthCutoffLabels();
       const semCutoffs = [
         { key: '1-15', title: `My Bills: ${labels.first}`, hint: 'Paid by End-of-Month Salary' },
@@ -1631,20 +1719,44 @@
       ];
 
       const semCardsHtml = semCutoffs.map(cut => {
-        const rows = [];
+        const bankBucketsMap = {};
         getSortedBillingCards(state.billingCards).forEach(card => {
+          const bankName = String(card.bank || 'Unassigned').trim() || 'Unassigned';
           (card.items || []).forEach(item => {
             const share = getPersonAssignedShare(item, 'Sem');
             if (share <= 0) return;
             const due = item.date || card.date;
             if (getCutoffKey(due) !== cut.key) return;
-            rows.push({ card, item, due, share, remShare: getPersonAssignedRemaining(item, 'Sem') });
+
+            if (!bankBucketsMap[bankName]) {
+              bankBucketsMap[bankName] = {
+                bank: bankName,
+                earliestDue: due,
+                rows: [],
+                total: 0,
+                rem: 0
+              };
+            }
+            const bucket = bankBucketsMap[bankName];
+            const dueTs = parseDueTimestamp(due);
+            const curTs = parseDueTimestamp(bucket.earliestDue);
+            if (dueTs !== null && (curTs === null || dueTs < curTs)) bucket.earliestDue = due;
+            const remShare = getPersonAssignedRemaining(item, 'Sem');
+            bucket.rows.push({ card, item, due, share, remShare });
+            bucket.total += share;
+            bucket.rem += remShare;
           });
         });
-        rows.sort((a, b) => (parseDueTimestamp(a.due) ?? 9e15) - (parseDueTimestamp(b.due) ?? 9e15));
 
-        const total = rows.reduce((s, x) => s + x.share, 0);
-        const rem = rows.reduce((s, x) => s + x.remShare, 0);
+        const bankBuckets = Object.values(bankBucketsMap).sort((a, b) => {
+          const aTs = parseDueTimestamp(a.earliestDue) ?? 9e15;
+          const bTs = parseDueTimestamp(b.earliestDue) ?? 9e15;
+          if (aTs !== bTs) return aTs - bTs;
+          return a.bank.localeCompare(b.bank);
+        });
+
+        const cutoffTotal = bankBuckets.reduce((s, b) => s + b.total, 0);
+        const cutoffRem = bankBuckets.reduce((s, b) => s + b.rem, 0);
         const isOpen = Boolean(state.semCutoffExpanded[cut.key]);
 
         return `
@@ -1652,33 +1764,69 @@
             <button type="button" data-toggle-sem-cutoff="${cut.key}" class="w-full flex items-center justify-between gap-3 text-left">
               <div>
                 <div class="text-sm font-bold text-[#2E2A26]">${escapeHtml(cut.title)}</div>
-                <div class="text-[11px] text-[#766B5D]">${escapeHtml(cut.hint)} • ${rows.length} item${rows.length === 1 ? '' : 's'}</div>
+                <div class="text-[11px] text-[#766B5D]">${escapeHtml(cut.hint)} • ${bankBuckets.length} bank${bankBuckets.length === 1 ? '' : 's'}</div>
               </div>
               <div class="text-right tabular-nums">
-                <div class="text-sm font-extrabold text-[#2E2A26]">${escapeHtml(formatPeso(total))}</div>
-                <div class="text-[11px] ${rem > 0 ? 'text-[#B55D4C]' : 'text-[#5D7A64]'}">${rem > 0 ? `Rem ${escapeHtml(formatPeso(rem))}` : 'Settled'} ${isOpen ? '▴' : '▾'}</div>
+                <div class="text-sm font-extrabold text-[#2E2A26]">${escapeHtml(formatPeso(cutoffTotal))}</div>
+                <div class="text-[11px] ${cutoffRem > 0 ? 'text-[#B55D4C]' : 'text-[#5D7A64]'}">${cutoffRem > 0 ? `Rem ${escapeHtml(formatPeso(cutoffRem))}` : 'Settled'} ${isOpen ? '▴' : '▾'}</div>
               </div>
             </button>
             ${isOpen ? `
-              <div class="mt-3 pt-3 border-t border-[#F0E9DE] space-y-2">
-                ${rows.length ? rows.map(({ card, item, due, share, remShare }) => {
-                  const paid = isItemFullyPaid(item);
-                  const sharedNote = formatShareSummary(item);
+              <div class="mt-3 pt-3 border-t border-[#F0E9DE] space-y-2.5">
+                ${bankBuckets.length ? bankBuckets.map(bucket => {
+                  const bankKey = `${cut.key}::${bucket.bank}`;
+                  const bankExpanded = Boolean(state.semBankExpanded[bankKey]);
+                  bucket.rows.sort((a, b) => (parseDueTimestamp(a.due) ?? 9e15) - (parseDueTimestamp(b.due) ?? 9e15));
+
                   return `
-                    <div class="rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] p-3 space-y-1.5">
+                    <div class="rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] p-3 space-y-2">
                       <div class="flex items-start justify-between gap-2">
-                        <div class="min-w-0">
-                          <div class="text-xs font-bold text-[#2E2A26] ${paid ? 'line-through text-[#8C8275]' : ''}">${escapeHtml(item.name)}</div>
-                          <div class="text-[11px] text-[#766B5D]">Due: ${escapeHtml(formatShortDate(due))} • ${escapeHtml(card.bank)}</div>
-                          ${sharedNote ? `<div class="text-[10px] font-semibold text-[#5D7A64]">${escapeHtml(sharedNote)}</div>` : ''}
-                          ${item.note ? `<div class="text-[11px] text-[#5A5045] italic">${escapeHtml(item.note)}</div>` : ''}
-                        </div>
-                        <div class="text-right shrink-0 tabular-nums">
-                          <div class="text-xs font-extrabold">${escapeHtml(formatPeso(share))}</div>
-                          <div class="text-[10px] ${remShare > 0 ? 'text-[#B55D4C]' : 'text-[#5D7A64]'}">${remShare > 0 ? `Rem ${escapeHtml(formatPeso(remShare))}` : 'Paid'}</div>
+                        <button type="button" data-toggle-sem-bank="${escapeHtml(bankKey)}" class="flex-1 text-left">
+                          <div class="flex items-center flex-wrap text-xs font-extrabold text-[#2E2A26]">
+                            <span>${escapeHtml(bucket.bank)}</span>
+                            ${getDueUrgencyBadge(bucket.earliestDue)}
+                          </div>
+                          <div class="text-[10px] text-[#766B5D]">Earliest Due: ${escapeHtml(formatShortDate(bucket.earliestDue))} • ${bucket.rows.length} item${bucket.rows.length === 1 ? '' : 's'} ${bankExpanded ? '▴' : '▾'}</div>
+                        </button>
+                        <div class="text-right tabular-nums shrink-0">
+                          <div class="text-xs font-extrabold">${escapeHtml(formatPeso(bucket.total))}</div>
+                          <div class="text-[10px] ${bucket.rem > 0 ? 'text-[#B55D4C]' : 'text-[#5D7A64]'}">${bucket.rem > 0 ? `Rem ${escapeHtml(formatPeso(bucket.rem))}` : 'Paid'}</div>
                         </div>
                       </div>
-                      ${!paid ? `<button type="button" data-pay-sem-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-lg bg-[#5D7A64] px-2.5 py-1 text-[11px] font-semibold text-white">Mark Paid (Log Sem Share)</button>` : '<span class="text-[11px] font-semibold text-[#5D7A64]">✓ Paid</span>'}
+
+                      <div class="flex items-center gap-1.5">
+                        ${bucket.rem > 0
+                          ? `<button type="button" data-pay-sem-bank="${escapeHtml(cut.key)}::${escapeHtml(bucket.bank)}" class="rounded-lg bg-[#5D7A64] px-2.5 py-1 text-[10px] font-semibold text-white">Mark Paid (${escapeHtml(bucket.bank)})</button>`
+                          : '<span class="text-[10px] font-semibold text-[#5D7A64]">✓ Bank Settled</span>'
+                        }
+                        <button type="button" data-toggle-sem-bank="${escapeHtml(bankKey)}" class="rounded-lg border border-[#E8DFD1] bg-white px-2.5 py-1 text-[10px] font-semibold">${bankExpanded ? 'Hide Items' : 'View Items'}</button>
+                      </div>
+
+                      ${bankExpanded ? `
+                        <div class="pt-2 border-t border-[#F0E9DE] space-y-1.5">
+                          ${bucket.rows.map(({ card, item, due, share, remShare }) => {
+                            const paid = isItemFullyPaid(item);
+                            const sharedNote = formatShareSummary(item);
+                            return `
+                              <div class="rounded-lg border border-[#EFE7DA] bg-white p-2.5 flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                  <div class="text-[11px] font-bold text-[#2E2A26] ${paid ? 'line-through text-[#8C8275]' : ''}">${escapeHtml(item.name)}</div>
+                                  <div class="text-[10px] text-[#766B5D]">Due: ${escapeHtml(formatShortDate(due))}</div>
+                                  ${sharedNote ? `<div class="text-[10px] font-semibold text-[#5D7A64]">${escapeHtml(sharedNote)}</div>` : ''}
+                                  ${item.note ? `<div class="text-[10px] text-[#5A5045] italic">${escapeHtml(item.note)}</div>` : ''}
+                                </div>
+                                <div class="text-right shrink-0 tabular-nums space-y-1">
+                                  <div class="text-[11px] font-extrabold">${escapeHtml(formatPeso(share))}</div>
+                                  ${!paid
+                                    ? `<button type="button" data-pay-sem-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded bg-[#EEF6F0] px-1.5 py-0.5 text-[9px] font-bold text-[#264B31]">Mark Paid</button>`
+                                    : `<span class="text-[9px] font-semibold text-[#5D7A64]">Paid</span>`
+                                  }
+                                </div>
+                              </div>
+                            `;
+                          }).join('')}
+                        </div>
+                      ` : ''}
                     </div>
                   `;
                 }).join('') : `<div class="rounded-xl border border-dashed border-[#E8DFD1] p-3 text-center text-xs text-[#766B5D]">No SEM bills in this cutoff.</div>`}
@@ -1692,7 +1840,7 @@
         <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3">
           <div>
             <h2 class="text-base font-bold text-[#2E2A26]">My Bills (SEM Cut-offs)</h2>
-            <p class="text-xs text-[#766B5D]">Two cut-offs only • Tap to view exact due dates, shared splits &amp; notes.</p>
+            <p class="text-xs text-[#766B5D]">Two cut-offs only • Separate bank cards inside each cut-off.</p>
           </div>
           <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">${semCardsHtml}</div>
         </section>
@@ -1809,7 +1957,7 @@
         </section>
       `;
 
-      // Group-First Billings (paid as a whole lump sum, expandable for item reference)
+      // Group-First Billings (paid as a whole lump sum, expandable with 2-line rows & selection bar)
       const sortedBillingCards = getSortedBillingCards(state.billingCards);
       const billingCardsHtml = sortedBillingCards.length
         ? sortedBillingCards.map(card => {
@@ -1830,9 +1978,13 @@
               return true;
             });
 
+            const selectedSet = new Set(cardSelectedItems[card.id] || []);
+            const selectedCount = filteredItems.filter(it => selectedSet.has(it.id)).length;
+            const selectedRemSum = filteredItems.filter(it => selectedSet.has(it.id)).reduce((s, it) => s + getItemRemaining(it), 0);
+
             const expandedBody = !isExpanded ? '' : `
               <div class="mt-3 pt-3 border-t border-[#F0E9DE] space-y-2.5">
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FAF6F0] px-3 py-2 text-[11px]">
+                <div class="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FAF6F0] px-3 py-2 text-[11px] border border-[#E8DFD1]">
                   <div class="flex items-center gap-1">
                     ${['all', 'unpaid', 'paid'].map(m => `
                       <button type="button" data-card-filter="${escapeHtml(card.id)}::${m}" class="rounded-full px-2.5 py-1 font-semibold ${
@@ -1840,26 +1992,50 @@
                       }">${m.charAt(0).toUpperCase() + m.slice(1)}</button>
                     `).join('')}
                   </div>
-                  <button type="button" data-add-item-card="${escapeHtml(card.id)}" class="rounded-full border border-[#E8DFD1] bg-white px-2.5 py-1 font-semibold">+ Add Item</button>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" data-select-unpaid="${escapeHtml(card.id)}" class="rounded-full border border-[#E8DFD1] bg-white px-2.5 py-1 font-semibold">Select Unpaid</button>
+                    <button type="button" data-add-item-card="${escapeHtml(card.id)}" class="rounded-full border border-[#E8DFD1] bg-white px-2.5 py-1 font-semibold">+ Add Item</button>
+                  </div>
                 </div>
 
                 ${filteredItems.length ? filteredItems.map(item => {
                   const paid = isItemFullyPaid(item);
                   const norm = normalizeItemSplits(item);
                   const sharedText = formatShareSummary(item);
+                  const inst = extractInstallmentBadge(item.name);
+                  const checked = selectedSet.has(item.id);
                   return `
-                    <div id="bill-item-${escapeHtml(item.id)}" class="rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] px-3 py-2 flex items-start justify-between gap-2">
-                      <div class="min-w-0">
-                        <div class="text-xs font-semibold text-[#2E2A26] ${paid ? 'line-through text-[#8C8275]' : ''}">${escapeHtml(item.name)}</div>
-                        <div class="text-[10px] text-[#766B5D]">${norm.shared ? escapeHtml(sharedText) : escapeHtml(item.person)} • ${escapeHtml(formatShortDate(item.date || card.date))}</div>
+                    <div id="bill-item-${escapeHtml(item.id)}" class="rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] px-3 py-2.5 flex items-start justify-between gap-2.5">
+                      <div class="flex items-start gap-2.5 min-w-0">
+                        <input type="checkbox" data-toggle-select-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" ${checked ? 'checked' : ''} class="mt-0.5 h-4 w-4 shrink-0 rounded accent-[#5D7A64]" />
+                        <div class="min-w-0">
+                          <div class="text-xs font-bold text-[#2E2A26] leading-snug ${paid ? 'line-through text-[#8C8275]' : ''}">
+                            ${inst.tag ? `<span class="mr-1 rounded bg-[#F4EFE6] px-1.5 py-0.5 text-[10px] font-bold text-[#5A5045]">[${escapeHtml(inst.tag)}]</span>` : ''}
+                            ${escapeHtml(inst.cleanName)}
+                          </div>
+                          <div class="text-[10px] text-[#766B5D] mt-0.5">
+                            ${norm.shared ? escapeHtml(sharedText) : escapeHtml(item.person)} • Due ${escapeHtml(formatShortDate(item.date || card.date))}
+                            ${item.note ? ` • ${escapeHtml(item.note)}` : ''}
+                          </div>
+                        </div>
                       </div>
                       <div class="text-right shrink-0 tabular-nums">
-                        <div class="text-xs font-bold">${escapeHtml(formatPeso(item.amount))}</div>
+                        <div class="text-xs font-extrabold">${escapeHtml(formatPeso(item.amount))}</div>
                         <div class="text-[10px] ${paid ? 'text-[#5D7A64]' : 'text-[#B55D4C]'}">${paid ? 'Paid' : `Rem ${escapeHtml(formatPeso(getItemRemaining(item)))}`}</div>
                       </div>
                     </div>
                   `;
                 }).join('') : '<div class="rounded-xl border border-dashed border-[#E8DFD1] p-3 text-center text-xs text-[#766B5D]">No items in this group.</div>'}
+
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E8DFD1] bg-[#FAF6F0] px-3 py-2 text-[11px] tabular-nums">
+                  <span class="font-semibold text-[#5A5045]">${allItems.length} items • Rem ${escapeHtml(formatPeso(cardRemaining))} • Selected: ${selectedCount} (${escapeHtml(formatPeso(selectedRemSum))})</span>
+                  <div class="flex items-center gap-1.5">
+                    ${selectedCount > 0 ? `
+                      <button type="button" data-pay-selected-items="${escapeHtml(card.id)}" class="rounded-lg bg-[#5D7A64] px-2.5 py-1 text-[10px] font-bold text-white">Pay Selected</button>
+                      <button type="button" data-delete-selected-items="${escapeHtml(card.id)}" class="rounded-lg border border-[#F0D8D3] bg-[#FDF6F5] px-2.5 py-1 text-[10px] font-bold text-[#B55D4C]">Delete (${selectedCount})</button>
+                    ` : ''}
+                  </div>
+                </div>
               </div>
             `;
 
@@ -1961,6 +2137,9 @@
     // Event Binding
     // ---------------------------------------------------------
     function bindEvents() {
+      $('btn-undo')?.addEventListener('click', performUndo);
+      $('btn-redo')?.addEventListener('click', performRedo);
+
       document.querySelectorAll('[data-tab]').forEach(btn => {
         btn.addEventListener('click', () => {
           state.activeTab = btn.getAttribute('data-tab') || 'budget';
@@ -1972,8 +2151,9 @@
       if (state.activeTab === 'profile') {
         document.querySelectorAll('[data-pick-avatar]').forEach(btn => {
           btn.addEventListener('click', () => {
+            pushUndoSnapshot();
             state.profile.avatarId = btn.getAttribute('data-pick-avatar') || 'cat_sage';
-            saveState(); renderApp(); showToast('Avatar updated.', 'success');
+            saveState(); renderApp(); showToast('Avatar updated.', 'success', { onUndo: performUndo });
           });
         });
 
@@ -1989,9 +2169,10 @@
         document.querySelectorAll('[data-edit-bank-note]').forEach(btn => btn.addEventListener('click', () => openBankNoteModal(btn.getAttribute('data-edit-bank-note'))));
         document.querySelectorAll('[data-delete-bank-note]').forEach(btn => {
           btn.addEventListener('click', () => {
+            pushUndoSnapshot();
             const id = btn.getAttribute('data-delete-bank-note');
             state.profile.bankCardsNotes = state.profile.bankCardsNotes.filter(n => n.id !== id);
-            saveState(); renderApp();
+            saveState(); renderApp(); showToast('Deleted bank note.', 'neutral', { onUndo: performUndo });
           });
         });
         document.querySelectorAll('[data-copy-bank-note]').forEach(btn => {
@@ -2002,6 +2183,7 @@
         });
         document.querySelectorAll('[data-move-bank-note]').forEach(btn => {
           btn.addEventListener('click', () => {
+            pushUndoSnapshot();
             const [id, dir] = (btn.getAttribute('data-move-bank-note') || '').split('::');
             const arr = state.profile.bankCardsNotes;
             const idx = arr.findIndex(n => n.id === id);
@@ -2027,29 +2209,33 @@
         $('btn-add-cash-note')?.addEventListener('click', () => {
           const text = ($('note-composer-text')?.value || '').trim();
           if (!text) { showToast('Write a note first.', 'error'); return; }
+          pushUndoSnapshot();
           state.profile.cashNotes.unshift({
             id: uid('cn'), text, date: todayISO(),
             cashMode: $('note-cash-mode')?.value || 'cash_auto',
             cashSourceBank: $('note-cash-bank')?.value || ''
           });
-          saveState(); renderApp(); showToast('Note saved.', 'success');
+          saveState(); renderApp(); showToast('Note saved.', 'success', { onUndo: performUndo });
         });
 
         document.querySelectorAll('[data-delete-cash-note]').forEach(btn => {
           btn.addEventListener('click', () => {
+            pushUndoSnapshot();
             const id = btn.getAttribute('data-delete-cash-note');
             state.profile.cashNotes = state.profile.cashNotes.filter(n => n.id !== id);
-            saveState(); renderApp();
+            saveState(); renderApp(); showToast('Deleted note.', 'neutral', { onUndo: performUndo });
           });
         });
         document.querySelectorAll('[data-snooze-reminder]').forEach(btn => {
           btn.addEventListener('click', () => {
+            pushUndoSnapshot();
             state.profile.snoozedReminders[btn.getAttribute('data-snooze-reminder')] = Date.now() + 86400000;
             saveState(); renderApp();
           });
         });
         document.querySelectorAll('[data-dismiss-reminder]').forEach(btn => {
           btn.addEventListener('click', () => {
+            pushUndoSnapshot();
             const id = btn.getAttribute('data-dismiss-reminder');
             if (!state.profile.dismissedReminders.includes(id)) state.profile.dismissedReminders.push(id);
             saveState(); renderApp();
@@ -2110,6 +2296,22 @@
         });
       });
 
+      document.querySelectorAll('[data-toggle-sem-bank]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const bankKey = btn.getAttribute('data-toggle-sem-bank');
+          state.semBankExpanded[bankKey] = !state.semBankExpanded[bankKey];
+          saveState(); renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-pay-sem-bank]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [cutKey, bankName] = (btn.getAttribute('data-pay-sem-bank') || '').split('::');
+          paySemBankBucket(cutKey, bankName);
+          saveState(); renderApp();
+        });
+      });
+
       document.querySelectorAll('[data-pay-sem-item]').forEach(btn => {
         btn.addEventListener('click', () => {
           const [cid, iid] = (btn.getAttribute('data-pay-sem-item') || '').split('::');
@@ -2126,10 +2328,11 @@
       document.querySelectorAll('[data-edit-account]').forEach(btn => btn.addEventListener('click', () => openAccountModal(btn.getAttribute('data-edit-account'))));
       document.querySelectorAll('[data-delete-account]').forEach(btn => {
         btn.addEventListener('click', () => {
+          pushUndoSnapshot();
           const id = btn.getAttribute('data-delete-account');
           state.accounts = state.accounts.filter(a => a.id !== id);
           delete state.formula.signs[id];
-          saveState(); renderApp();
+          saveState(); renderApp(); showToast('Deleted card.', 'neutral', { onUndo: performUndo });
         });
       });
       document.querySelectorAll('[data-tx-account]').forEach(btn => {
@@ -2146,8 +2349,9 @@
       $('raw-billing-textarea')?.addEventListener('input', e => { state.rawBillingDraft = e.target.value; saveState(); });
 
       $('btn-reset-raw-board')?.addEventListener('click', () => {
+        pushUndoSnapshot();
         state.rawBillingDraft = '';
-        saveState(); renderApp(); showToast('Raw billing board reset.', 'neutral');
+        saveState(); renderApp(); showToast('Raw billing board reset.', 'neutral', { onUndo: performUndo });
       });
 
       $('btn-generate-raw-card')?.addEventListener('click', () => {
@@ -2156,6 +2360,7 @@
         const date = $('raw-date-input')?.value || state.rawBillingDate || todayISO();
         const { parsed } = parseRawBilling(draft, date);
         if (!parsed.length) { showToast('Enter valid name-item-price lines.', 'error'); return; }
+        pushUndoSnapshot();
         localStorage.removeItem(RESET_FLAG_KEY);
         const cardId = uid('card');
         state.billingCards.unshift({
@@ -2171,7 +2376,7 @@
           })
         });
         state.expandedCards[cardId] = true;
-        saveState(); renderApp(); showToast(`Created ${bank} group bill.`, 'success');
+        saveState(); renderApp(); showToast(`Created ${bank} group bill.`, 'success', { onUndo: performUndo });
       });
 
       document.querySelectorAll('[data-toggle-card]').forEach(btn => {
@@ -2187,6 +2392,51 @@
           const [cid, mode] = (btn.getAttribute('data-card-filter') || '').split('::');
           cardFilters[cid] = mode;
           renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-toggle-select-item]').forEach(inp => {
+        inp.addEventListener('change', () => {
+          const [cid, iid] = (inp.getAttribute('data-toggle-select-item') || '').split('::');
+          const set = new Set(cardSelectedItems[cid] || []);
+          if (inp.checked) set.add(iid);
+          else set.delete(iid);
+          cardSelectedItems[cid] = Array.from(set);
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-select-unpaid]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.getAttribute('data-select-unpaid');
+          const card = state.billingCards.find(c => c.id === cid);
+          if (!card) return;
+          cardSelectedItems[cid] = (card.items || []).filter(it => !isItemFullyPaid(it)).map(it => it.id);
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-pay-selected-items]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.getAttribute('data-pay-selected-items');
+          const ids = cardSelectedItems[cid] || [];
+          if (!ids.length) return;
+          ids.forEach(iid => markBillItemPaidAndConsumeStandby(cid, iid));
+          cardSelectedItems[cid] = [];
+          saveState(); renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-delete-selected-items]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.getAttribute('data-delete-selected-items');
+          const card = state.billingCards.find(c => c.id === cid);
+          const ids = new Set(cardSelectedItems[cid] || []);
+          if (!card || !ids.size) return;
+          pushUndoSnapshot();
+          card.items = (card.items || []).filter(it => !ids.has(it.id));
+          cardSelectedItems[cid] = [];
+          saveState(); renderApp(); showToast(`Deleted ${ids.size} selected item(s).`, 'neutral', { onUndo: performUndo });
         });
       });
 
@@ -2212,9 +2462,10 @@
       document.querySelectorAll('[data-edit-card]').forEach(btn => btn.addEventListener('click', () => openBillingCardModal(btn.getAttribute('data-edit-card'))));
       document.querySelectorAll('[data-delete-card]').forEach(btn => {
         btn.addEventListener('click', () => {
+          pushUndoSnapshot();
           const cid = btn.getAttribute('data-delete-card');
           state.billingCards = state.billingCards.filter(c => c.id !== cid);
-          saveState(); renderApp();
+          saveState(); renderApp(); showToast('Deleted group bill.', 'neutral', { onUndo: performUndo });
         });
       });
       document.querySelectorAll('[data-add-item-card]').forEach(btn => btn.addEventListener('click', () => openAddItemModal(btn.getAttribute('data-add-item-card'))));
@@ -2230,8 +2481,8 @@
         showToast('Exported JSON backup.', 'success');
       });
       $('btn-import-json')?.addEventListener('click', openImportModal);
-      $('btn-reset-demo')?.addEventListener('click', () => { hardResetDemo(); renderApp(); showToast('Cleared demo data (stays cleared on reload).', 'neutral'); });
-      $('btn-restore-demo')?.addEventListener('click', () => { restoreDemoData(); renderApp(); showToast('Restored demo data.', 'success'); });
+      $('btn-reset-demo')?.addEventListener('click', () => { hardResetDemo(); renderApp(); showToast('Cleared demo data (stays cleared on reload).', 'neutral', { onUndo: performUndo }); });
+      $('btn-restore-demo')?.addEventListener('click', () => { restoreDemoData(); renderApp(); showToast('Restored demo data.', 'success', { onUndo: performUndo }); });
     }
 
     // ---------------------------------------------------------
@@ -2287,7 +2538,7 @@
       $('gst-confirm')?.addEventListener('click', () => {
         const res = setGroupStandby(cardId, $('gst-account')?.value || '', Number($('gst-amount')?.value || 0));
         if (!res.ok) { showToast(res.message, 'error'); return; }
-        saveState(); closeModal(); renderApp(); showToast(res.message, 'success');
+        saveState(); closeModal(); renderApp(); showToast(res.message, 'success', { onUndo: performUndo });
       });
     }
 
@@ -2305,6 +2556,7 @@
                 <div>
                   <div class="text-sm font-bold text-[#2E2A26]">${escapeHtml(r.name)}</div>
                   <div class="text-[11px] text-[#766B5D]">${escapeHtml(r.person)} • ${escapeHtml(r.bank)} • Due ${escapeHtml(formatShortDate(r.dueDate))}</div>
+                  ${r.note ? `<div class="text-[10px] text-[#5A5045] italic">${escapeHtml(r.note)}</div>` : ''}
                 </div>
                 <div class="text-sm font-extrabold tabular-nums text-[#92400E]">${escapeHtml(formatPeso(r.amount))}</div>
               </div>
@@ -2383,12 +2635,17 @@
       $('modal-close')?.addEventListener('click', closeModal);
       document.querySelectorAll('[data-formula-sign]').forEach(btn => {
         btn.addEventListener('click', () => {
+          pushUndoSnapshot();
           const [accId, s] = (btn.getAttribute('data-formula-sign') || '').split('::');
           state.formula.signs[accId] = s;
           saveState(); openFormulaModal(); renderApp();
         });
       });
-      $('formula-subtract-bills')?.addEventListener('change', e => { state.formula.subtractUnpaidSemBills = e.target.checked; saveState(); renderApp(); });
+      $('formula-subtract-bills')?.addEventListener('change', e => {
+        pushUndoSnapshot();
+        state.formula.subtractUnpaidSemBills = e.target.checked;
+        saveState(); renderApp();
+      });
       $('formula-done')?.addEventListener('click', () => { closeModal(); renderApp(); });
     }
 
@@ -2408,13 +2665,14 @@
       $('acc-save')?.addEventListener('click', () => {
         const name = ($('acc-name')?.value || '').trim();
         if (!name) return;
+        pushUndoSnapshot();
         const role = ($('acc-role')?.value || 'Bank / Wallet').trim();
         const balance = Number($('acc-balance')?.value || 0);
         const isCash = Boolean($('acc-is-cash')?.checked);
         localStorage.removeItem(RESET_FLAG_KEY);
         if (existing) { existing.name = name; existing.role = role; existing.balance = balance; existing.isCash = isCash; existing.updatedAt = new Date().toISOString(); }
         else { const id = uid('acc'); state.accounts.push({ id, name, role, isCash, balance, updatedAt: new Date().toISOString() }); state.formula.signs[id] = '+'; }
-        saveState(); closeModal(); renderApp();
+        saveState(); closeModal(); renderApp(); showToast('Saved card.', 'success', { onUndo: performUndo });
       });
     }
 
@@ -2457,6 +2715,7 @@
       $('tx-confirm')?.addEventListener('click', () => {
         const amt = Number($('tx-amount')?.value || 0);
         if (!Number.isFinite(amt) || amt <= 0) return;
+        pushUndoSnapshot();
         const dt = $('tx-date')?.value || todayISO();
         const label = ($('tx-label')?.value || '').trim() || (mode === 'add' ? 'Deposit' : 'Expense');
         const shareMode = $('tx-share-mode')?.value || 'personal';
@@ -2479,7 +2738,7 @@
             cashSourceMode: acc.isCash ? 'cash_auto' : 'bank', cashFundedFromBank: ''
           });
         }
-        saveState(); closeModal(); renderApp();
+        saveState(); closeModal(); renderApp(); showToast('Updated balance.', 'success', { onUndo: performUndo });
       });
     }
 
@@ -2500,6 +2759,7 @@
       $('wd-confirm')?.addEventListener('click', () => {
         const amt = Number($('wd-amount')?.value || 0);
         if (!Number.isFinite(amt) || amt <= 0) return;
+        pushUndoSnapshot();
         const dt = $('wd-date')?.value || todayISO();
         if (!cashAcc) {
           cashAcc = { id: uid('acc_cash'), name: 'Cash Wallet', role: 'Physical Cash', isCash: true, balance: 0, updatedAt: new Date().toISOString() };
@@ -2509,7 +2769,7 @@
         fromBank.balance -= amt; fromBank.updatedAt = new Date().toISOString();
         cashAcc.balance += amt; cashAcc.updatedAt = new Date().toISOString();
         state.withdrawals.unshift({ id: uid('wd'), fromBankId: fromBank.id, fromBankName: fromBank.name, toCashId: cashAcc.id, amount: amt, date: dt, note: ($('wd-note')?.value || '').trim() });
-        saveState(); closeModal(); renderApp(); showToast(`Moved ${formatPeso(amt)} from ${fromBank.name} to Cash.`, 'success');
+        saveState(); closeModal(); renderApp(); showToast(`Moved ${formatPeso(amt)} from ${fromBank.name} to Cash.`, 'success', { onUndo: performUndo });
       });
     }
 
@@ -2530,8 +2790,9 @@
         const toAcc = state.accounts.find(a => a.id === $('tr-target')?.value);
         const amt = Number($('tr-amount')?.value || 0);
         if (!toAcc || !Number.isFinite(amt) || amt <= 0) return;
+        pushUndoSnapshot();
         fromAcc.balance -= amt; toAcc.balance += amt;
-        saveState(); closeModal(); renderApp();
+        saveState(); closeModal(); renderApp(); showToast('Transferred balance.', 'success', { onUndo: performUndo });
       });
     }
 
@@ -2578,6 +2839,7 @@
       $('sp-confirm')?.addEventListener('click', () => {
         const amt = Number($('sp-amount')?.value || 0);
         if (!Number.isFinite(amt) || amt <= 0) return;
+        pushUndoSnapshot();
         let recordedAmt = amt;
         if (($('sp-share-mode')?.value || 'personal') === 'shared') {
           let semShare = 0;
@@ -2597,7 +2859,7 @@
             bankId: '', bankName, cashSourceMode: mode, cashFundedFromBank: mode === 'cash_specific' ? bankName : ''
           });
         }
-        saveState(); closeModal(); renderApp();
+        saveState(); closeModal(); renderApp(); showToast('Logged spend.', 'success', { onUndo: performUndo });
       });
     }
 
@@ -2614,6 +2876,7 @@
       $('add-person')?.addEventListener('click', () => {
         const v = ($('new-person')?.value || '').trim();
         if (!v) return;
+        pushUndoSnapshot();
         ensurePersonExists(v); saveState(); openPeopleModal(); renderApp();
       });
     }
@@ -2633,9 +2896,10 @@
         const title = ($('bn-title')?.value || '').trim();
         const details = ($('bn-details')?.value || '').trim();
         if (!title) return;
+        pushUndoSnapshot();
         if (existing) { existing.title = title; existing.details = details; }
         else state.profile.bankCardsNotes.push({ id: uid('bn'), title, details });
-        saveState(); closeModal(); renderApp();
+        saveState(); closeModal(); renderApp(); showToast('Saved bank note.', 'success', { onUndo: performUndo });
       });
     }
 
@@ -2653,6 +2917,7 @@
       $('bc-save')?.addEventListener('click', () => {
         const bank = ($('bc-bank')?.value || 'Bank').trim();
         const date = $('bc-date')?.value || todayISO();
+        pushUndoSnapshot();
         localStorage.removeItem(RESET_FLAG_KEY);
         if (existing) { existing.bank = bank; existing.date = date; }
         else {
@@ -2660,7 +2925,7 @@
           state.billingCards.unshift({ id, bank, date, standby: { active: false, accountId: '', amount: 0, consumed: false }, items: [] });
           state.expandedCards[id] = true;
         }
-        saveState(); closeModal(); renderApp();
+        saveState(); closeModal(); renderApp(); showToast('Saved group bill.', 'success', { onUndo: performUndo });
       });
     }
 
@@ -2711,6 +2976,7 @@
         const note = ($('it-note')?.value || '').trim();
         if (!name || !Number.isFinite(amount) || amount <= 0) return;
 
+        pushUndoSnapshot();
         let shared = false;
         let splits = { [person]: amount };
         if (mode === 'shared') {
@@ -2728,7 +2994,7 @@
           id: uid('it'), person: shared ? 'Shared' : person, name, amount, paidAmount: 0, date, note,
           shared, splits, standby: { active: false, accountId: '', amount: 0, consumed: false }
         });
-        saveState(); closeModal(); renderApp();
+        saveState(); closeModal(); renderApp(); showToast('Added billing item.', 'success', { onUndo: performUndo });
       });
     }
 
@@ -2741,9 +3007,11 @@
       $('modal-close')?.addEventListener('click', closeModal);
       $('import-confirm')?.addEventListener('click', () => {
         try {
-          state = normalizeState(JSON.parse($('import-json-area')?.value || ''));
+          const parsed = normalizeState(JSON.parse($('import-json-area')?.value || ''));
+          pushUndoSnapshot();
+          state = parsed;
           localStorage.removeItem(RESET_FLAG_KEY);
-          saveState(); closeModal(); renderApp(); showToast('Restored backup.', 'success');
+          saveState(); closeModal(); renderApp(); showToast('Restored backup.', 'success', { onUndo: performUndo });
         } catch { showToast('Invalid JSON.', 'error'); }
       });
     }
