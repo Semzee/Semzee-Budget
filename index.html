@@ -91,9 +91,10 @@
      * Semzee Budget — Complete Single-File Personal & Shared Budget Tracker
      * Stores all data locally in localStorage so it works offline on GitHub Pages + iPhone Safari.
      */
-    const STORAGE_KEY = 'semzee_budget_v9_state';
-    const RESET_FLAG_KEY = 'semzee_budget_v9_reset_flag';
+    const STORAGE_KEY = 'semzee_budget_v10_state';
+    const RESET_FLAG_KEY = 'semzee_budget_v10_reset_flag';
     const LEGACY_KEYS = [
+      'semzee_budget_v9_state',
       'semzee_budget_v8_state',
       'semzee_budget_v7_state',
       'semzee_budget_v6_state',
@@ -405,6 +406,94 @@
     }
 
     // ---------------------------------------------------------
+    // Shared-Item Split Helpers
+    // ---------------------------------------------------------
+    function buildEqualSplits(totalAmount, peopleList) {
+      const amt = Math.max(0, Number(totalAmount) || 0);
+      const list = Array.from(new Set((peopleList || ['Sem']).map(p => String(p || '').trim()).filter(Boolean)));
+      if (!list.length) return { Sem: Number(amt.toFixed(2)) };
+      const each = Number((amt / list.length).toFixed(2));
+      const splits = {};
+      let allocated = 0;
+      list.forEach((person, idx) => {
+        if (idx === list.length - 1) {
+          splits[person] = Number(Math.max(0, amt - allocated).toFixed(2));
+        } else {
+          splits[person] = each;
+          allocated = Number((allocated + each).toFixed(2));
+        }
+      });
+      return splits;
+    }
+
+    function normalizeItemSplits(item) {
+      const total = Math.max(0, Number(item?.amount) || 0);
+      if (item?.shared && item.splits && typeof item.splits === 'object') {
+        const clean = {};
+        let sum = 0;
+        Object.entries(item.splits).forEach(([person, val]) => {
+          const n = Math.max(0, Number(val) || 0);
+          if (n > 0) {
+            clean[person] = n;
+            sum += n;
+          }
+        });
+        if (Object.keys(clean).length > 0) {
+          return { shared: true, splits: clean, total: sum > 0 ? sum : total };
+        }
+      }
+      const person = String(item?.person || 'Sem').trim() || 'Sem';
+      return { shared: false, splits: { [person]: total }, total };
+    }
+
+    function getPersonAssignedShare(item, personName) {
+      const norm = normalizeItemSplits(item);
+      const target = String(personName || '').trim().toLowerCase();
+      if (target === 'sem' || target === 'semzee') {
+        return Object.entries(norm.splits).reduce((s, [p, v]) => (isSemPerson(p) ? s + v : s), 0);
+      }
+      return Object.entries(norm.splits).reduce((s, [p, v]) => (p.toLowerCase() === target ? s + v : s), 0);
+    }
+
+    function getItemPaidFraction(item) {
+      const amt = Math.max(0, Number(item?.amount) || 0);
+      if (amt <= 0) return 0;
+      return Math.min(1, Math.max(0, Number(item?.paidAmount) || 0) / amt);
+    }
+
+    function getPersonAssignedRemaining(item, personName) {
+      const share = getPersonAssignedShare(item, personName);
+      return Math.max(0, Number((share * (1 - getItemPaidFraction(item))).toFixed(2)));
+    }
+
+    function getItemPaidAmount(item) {
+      const amt = Math.max(0, Number(item?.amount) || 0);
+      return Math.min(amt, Math.max(0, Number(item?.paidAmount) || 0));
+    }
+
+    function getItemRemaining(item) {
+      const amt = Math.max(0, Number(item?.amount) || 0);
+      return Math.max(0, amt - getItemPaidAmount(item));
+    }
+
+    function isItemFullyPaid(item) {
+      const amt = Math.max(0, Number(item?.amount) || 0);
+      return getItemPaidAmount(item) >= amt - 0.005;
+    }
+
+    function itemInvolvesPerson(item, personName) {
+      if (String(item?.person || '').toLowerCase() === String(personName || '').toLowerCase()) return true;
+      return getPersonAssignedShare(item, personName) > 0;
+    }
+
+    function formatShareSummary(item) {
+      const norm = normalizeItemSplits(item);
+      if (!norm.shared) return '';
+      const parts = Object.entries(norm.splits).map(([p, v]) => `${p} ${formatPeso(v)}`);
+      return `Shared: ${parts.join(' • ')}`;
+    }
+
+    // ---------------------------------------------------------
     // Default / Demo State
     // ---------------------------------------------------------
     function createEmptyState() {
@@ -521,20 +610,22 @@
             id: 'card_bdo_cutoff1',
             bank: 'BDO',
             date: d2,
+            standby: { active: true, accountId: 'acc_bdo', amount: 200, consumed: false },
             items: [
-              { id: 'it_1', person: 'Nic', name: 'Bag', amount: 100, paidAmount: 0, date: d2, note: '', standby: { active: false, accountId: '', amount: 0, consumed: false } },
-              { id: 'it_2', person: 'Nic', name: 'Shoes', amount: 250, paidAmount: 0, date: d2, note: '', standby: { active: false, accountId: '', amount: 0, consumed: false } },
-              { id: 'it_3', person: 'Sem', name: '[1/3] Dog food', amount: 200, paidAmount: 0, date: d1, note: 'Paycheck EOM covers 1–15', standby: { active: true, accountId: 'acc_bdo', amount: 200, consumed: false } }
+              { id: 'it_1', person: 'Nic', name: 'Bag', amount: 100, paidAmount: 0, date: d2, note: '', shared: false, splits: { Nic: 100 }, standby: { active: false, accountId: '', amount: 0, consumed: false } },
+              { id: 'it_2', person: 'Shared', name: 'Pizza & Drinks', amount: 500, paidAmount: 0, date: d2, note: 'Split with Nic', shared: true, splits: { Sem: 250, Nic: 250 }, standby: { active: false, accountId: '', amount: 0, consumed: false } },
+              { id: 'it_3', person: 'Sem', name: '[1/3] Dog food', amount: 200, paidAmount: 0, date: d1, note: 'Paycheck EOM covers 1–15', shared: false, splits: { Sem: 200 }, standby: { active: false, accountId: '', amount: 0, consumed: false } }
             ]
           },
           {
-            id: 'card_maribank_cutoff2',
-            bank: 'MariBank',
+            id: 'card_spay_cutoff2',
+            bank: 'SPayLater',
             date: d4,
+            standby: { active: false, accountId: '', amount: 0, consumed: false },
             items: [
-              { id: 'it_4', person: 'Nic', name: 'Case', amount: 150, paidAmount: 0, date: d4, note: '', standby: { active: false, accountId: '', amount: 0, consumed: false } },
-              { id: 'it_5', person: 'Nic', name: 'Cable', amount: 120, paidAmount: 120, date: d4, note: '', standby: { active: false, accountId: '', amount: 0, consumed: false } },
-              { id: 'it_6', person: 'Sem', name: 'Internet Fiber', amount: 100, paidAmount: 0, date: d3, note: '15th salary cutoff', standby: { active: false, accountId: '', amount: 0, consumed: false } }
+              { id: 'it_4', person: 'Nic', name: 'Phone Case', amount: 150, paidAmount: 0, date: d4, note: '', shared: false, splits: { Nic: 150 }, standby: { active: false, accountId: '', amount: 0, consumed: false } },
+              { id: 'it_5', person: 'Nic', name: 'USB Cable', amount: 120, paidAmount: 120, date: d4, note: '', shared: false, splits: { Nic: 120 }, standby: { active: false, accountId: '', amount: 0, consumed: false } },
+              { id: 'it_6', person: 'Sem', name: 'Internet Fiber', amount: 100, paidAmount: 0, date: d3, note: '15th salary cutoff', shared: false, splits: { Sem: 100 }, standby: { active: false, accountId: '', amount: 0, consumed: false } }
             ]
           }
         ]
@@ -571,34 +662,55 @@
       });
 
       const billingCards = Array.isArray(raw.billingCards)
-        ? raw.billingCards.map(card => ({
-            id: String(card.id || uid('card')),
-            bank: String(card.bank || 'Bank').trim() || 'Bank',
-            date: String(card.date || todayISO()),
-            items: Array.isArray(card.items)
-              ? card.items.map(it => {
-                  const amt = Math.max(0, Number(it.amount) || 0);
-                  const paidAmt = Math.min(amt, Math.max(0, Number(it.paidAmount) || 0));
-                  const st = it.standby && typeof it.standby === 'object' ? it.standby : {};
-                  const stAmt = Math.max(0, Number(st.amount) || 0);
-                  return {
-                    id: String(it.id || uid('it')),
-                    person: String(it.person || 'Sem').trim() || 'Sem',
-                    name: String(it.name || 'Item').trim() || 'Item',
-                    amount: amt,
-                    paidAmount: paidAmt,
-                    date: String(it.date || card.date || todayISO()),
-                    note: String(it.note || '').trim(),
-                    standby: {
-                      active: Boolean(st.active && stAmt > 0),
-                      accountId: String(st.accountId || ''),
-                      amount: stAmt,
-                      consumed: Boolean(st.consumed)
-                    }
-                  };
-                })
-              : []
-          }))
+        ? raw.billingCards.map(card => {
+            const cSt = card.standby && typeof card.standby === 'object' ? card.standby : {};
+            const cStAmt = Math.max(0, Number(cSt.amount) || 0);
+            return {
+              id: String(card.id || uid('card')),
+              bank: String(card.bank || 'Bank').trim() || 'Bank',
+              date: String(card.date || todayISO()),
+              standby: {
+                active: Boolean(cSt.active && cStAmt > 0 && !cSt.consumed),
+                accountId: String(cSt.accountId || ''),
+                amount: cStAmt,
+                consumed: Boolean(cSt.consumed)
+              },
+              items: Array.isArray(card.items)
+                ? card.items.map(it => {
+                    const amt = Math.max(0, Number(it.amount) || 0);
+                    const paidAmt = Math.min(amt, Math.max(0, Number(it.paidAmount) || 0));
+                    const st = it.standby && typeof it.standby === 'object' ? it.standby : {};
+                    const stAmt = Math.max(0, Number(st.amount) || 0);
+                    const person = String(it.person || 'Sem').trim() || 'Sem';
+                    const shared = Boolean(it.shared && it.splits && typeof it.splits === 'object');
+                    const splits = shared
+                      ? Object.fromEntries(
+                          Object.entries(it.splits)
+                            .map(([k, v]) => [String(k).trim(), Math.max(0, Number(v) || 0)])
+                            .filter(([k, v]) => k && v > 0)
+                        )
+                      : { [person]: amt };
+                    return {
+                      id: String(it.id || uid('it')),
+                      person,
+                      name: String(it.name || 'Item').trim() || 'Item',
+                      amount: amt,
+                      paidAmount: paidAmt,
+                      date: String(it.date || card.date || todayISO()),
+                      note: String(it.note || '').trim(),
+                      shared: shared && Object.keys(splits).length > 0,
+                      splits: Object.keys(splits).length > 0 ? splits : { [person]: amt },
+                      standby: {
+                        active: Boolean(st.active && stAmt > 0 && !st.consumed),
+                        accountId: String(st.accountId || ''),
+                        amount: stAmt,
+                        consumed: Boolean(st.consumed)
+                      }
+                    };
+                  })
+                : []
+            };
+          })
         : [];
 
       const rawProfile = raw.profile && typeof raw.profile === 'object' ? raw.profile : {};
@@ -608,13 +720,7 @@
             title: String(n.title || 'Bank').trim() || 'Bank',
             details: String(n.details || '').trim()
           }))
-        : (rawProfile.bankDetails
-            ? String(rawProfile.bankDetails).split(/\r?\n/).filter(Boolean).map((line, i) => ({
-                id: `bn_migrated_${i}`,
-                title: `Bank ${i + 1}`,
-                details: line.trim()
-              }))
-            : []);
+        : [];
 
       const cashNotes = Array.isArray(rawProfile.cashNotes)
         ? rawProfile.cashNotes.map(n => ({
@@ -624,15 +730,7 @@
             cashMode: ['cash_auto', 'cash_specific', 'cash_opening', 'bank'].includes(n.cashMode) ? n.cashMode : 'bank',
             cashSourceBank: String(n.cashSourceBank || '')
           })).filter(n => n.text)
-        : (rawProfile.notes
-            ? String(rawProfile.notes).split(/\r?\n/).filter(Boolean).map((line, i) => ({
-                id: `cn_migrated_${i}`,
-                text: line.trim(),
-                date: todayISO(),
-                cashMode: /\bcash\b/i.test(line) ? 'cash_auto' : 'bank',
-                cashSourceBank: ''
-              }))
-            : []);
+        : [];
 
       const sr = raw.spendRange && typeof raw.spendRange === 'object' ? raw.spendRange : {};
       const sce = raw.semCutoffExpanded && typeof raw.semCutoffExpanded === 'object' ? raw.semCutoffExpanded : {};
@@ -702,8 +800,8 @@
     let reportBank = 'all';
     let reportCutoff = 'all';
     let showFormulaBreakdown = false;
-    let cardFilters = {}; // cardId -> 'all' | 'unpaid' | 'paid'
-    let cardSelectedItems = {}; // cardId -> { [itemId]: true }
+    let cardFilters = {};
+    let cardSelectedItems = {};
 
     function saveState() {
       try {
@@ -742,42 +840,42 @@
     }
 
     // ---------------------------------------------------------
-    // Standby, Billing, Formula, Cash Attribution & Report Helpers
+    // Standby, Group Billing, Spend Recording & Report Helpers
     // ---------------------------------------------------------
-    function getItemPaidAmount(item) {
-      const amt = Math.max(0, Number(item?.amount) || 0);
-      return Math.min(amt, Math.max(0, Number(item?.paidAmount) || 0));
-    }
-
-    function getItemRemaining(item) {
-      const amt = Math.max(0, Number(item?.amount) || 0);
-      return Math.max(0, amt - getItemPaidAmount(item));
-    }
-
-    function isItemFullyPaid(item) {
-      const amt = Math.max(0, Number(item?.amount) || 0);
-      return getItemPaidAmount(item) >= amt - 0.005;
-    }
-
     function getStandbyRecordsForAccount(accountId) {
       const records = [];
       state.billingCards.forEach(card => {
+        if (card.standby && card.standby.active && !card.standby.consumed && card.standby.accountId === accountId) {
+          const amt = Math.max(0, Number(card.standby.amount) || 0);
+          if (amt > 0) {
+            records.push({
+              kind: 'group',
+              cardId: card.id,
+              itemId: null,
+              bank: card.bank,
+              person: 'Group Bill',
+              name: `${card.bank} (Whole Group Bill)`,
+              dueDate: card.date,
+              note: '',
+              amount: amt
+            });
+          }
+        }
         (card.items || []).forEach(item => {
           const st = item.standby;
           if (!st || !st.active || st.consumed || st.accountId !== accountId) return;
-          const amount = Math.max(0, Number(st.amount) || 0);
-          if (amount <= 0) return;
+          const amt = Math.max(0, Number(st.amount) || 0);
+          if (amt <= 0) return;
           records.push({
+            kind: 'item',
             cardId: card.id,
-            bank: card.bank,
-            cardDate: card.date,
             itemId: item.id,
+            bank: card.bank,
             person: item.person,
             name: item.name,
             dueDate: item.date || card.date,
             note: item.note || '',
-            amount,
-            item
+            amount: amt
           });
         });
       });
@@ -795,42 +893,63 @@
       return Math.max(0, raw - standby);
     }
 
-    // Sets a standby hold on a bill item and deducts from the bank's raw balance once
+    function setGroupStandby(cardId, accountId, reserveAmount) {
+      const card = state.billingCards.find(c => c.id === cardId);
+      const acc = state.accounts.find(a => a.id === accountId);
+      if (!card || !acc) return { ok: false, message: 'Missing group card or bank.' };
+      const amt = Math.max(0, Number(reserveAmount) || 0);
+      if (amt <= 0) return { ok: false, message: 'Enter a valid standby amount.' };
+
+      if (card.standby?.active && !card.standby.consumed) {
+        releaseGroupStandby(cardId, true);
+      }
+      if (acc.balance < amt - 0.005) {
+        return { ok: false, message: `Insufficient balance in ${acc.name} (${formatPeso(acc.balance)}).` };
+      }
+      acc.balance = Number((acc.balance - amt).toFixed(2));
+      acc.updatedAt = new Date().toISOString();
+      card.standby = { active: true, accountId: acc.id, amount: amt, consumed: false };
+      return { ok: true, message: `Reserved ${formatPeso(amt)} on ${acc.name} for ${card.bank}.` };
+    }
+
+    function releaseGroupStandby(cardId, silent = false) {
+      const card = state.billingCards.find(c => c.id === cardId);
+      if (!card || !card.standby?.active || card.standby.consumed) return false;
+      const acc = state.accounts.find(a => a.id === card.standby.accountId);
+      const amt = Math.max(0, Number(card.standby.amount) || 0);
+      if (acc && amt > 0) {
+        acc.balance = Number((acc.balance + amt).toFixed(2));
+        acc.updatedAt = new Date().toISOString();
+      }
+      card.standby = { active: false, accountId: '', amount: 0, consumed: false };
+      if (!silent) showToast(`Released ${formatPeso(amt)} standby back to ${acc?.name || 'bank'}.`, 'success');
+      return true;
+    }
+
     function setBillStandby(cardId, itemId, accountId, reserveAmount) {
       const card = state.billingCards.find(c => c.id === cardId);
       const item = card?.items.find(i => i.id === itemId);
       const acc = state.accounts.find(a => a.id === accountId);
       if (!card || !item || !acc) return { ok: false, message: 'Missing card, item, or bank.' };
-
       const amt = Math.max(0, Number(reserveAmount) || 0);
       if (amt <= 0) return { ok: false, message: 'Enter a valid standby amount.' };
 
-      // Release any prior standby hold first so switching banks/amounts stays exact
       if (item.standby?.active && !item.standby.consumed) {
         releaseBillStandby(cardId, itemId, true);
       }
-
       if (acc.balance < amt - 0.005) {
         return { ok: false, message: `Insufficient balance in ${acc.name} (${formatPeso(acc.balance)}).` };
       }
-
       acc.balance = Number((acc.balance - amt).toFixed(2));
       acc.updatedAt = new Date().toISOString();
-      item.standby = {
-        active: true,
-        accountId: acc.id,
-        amount: amt,
-        consumed: false
-      };
+      item.standby = { active: true, accountId: acc.id, amount: amt, consumed: false };
       return { ok: true, message: `Reserved ${formatPeso(amt)} on ${acc.name} (Standby).` };
     }
 
-    // Releases an unconsumed standby hold back into the bank's balance
     function releaseBillStandby(cardId, itemId, silent = false) {
       const card = state.billingCards.find(c => c.id === cardId);
       const item = card?.items.find(i => i.id === itemId);
       if (!card || !item || !item.standby?.active || item.standby.consumed) return false;
-
       const acc = state.accounts.find(a => a.id === item.standby.accountId);
       const amt = Math.max(0, Number(item.standby.amount) || 0);
       if (acc && amt > 0) {
@@ -842,20 +961,77 @@
       return true;
     }
 
-    // Marks a bill item paid and consumes its standby hold without double-deducting
-    function markBillItemPaidAndConsumeStandby(cardId, itemId) {
+    // Personal-only spend recording: only SEM's assigned share is logged to spendLogs
+    function recordPersonalSemSpend(label, amount, date, bankName, sourceRef) {
+      const semAmt = Number(amount) || 0;
+      if (semAmt <= 0) return;
+      state.spendLogs.unshift({
+        id: uid('sp'),
+        amount: Number(semAmt.toFixed(2)),
+        date: date || todayISO(),
+        person: 'Sem',
+        label: String(label || 'Bill Payment').trim(),
+        paymentType: 'bank',
+        bankId: '',
+        bankName: bankName || 'Billing',
+        cashSourceMode: 'bank',
+        cashFundedFromBank: '',
+        sourceRef: sourceRef || ''
+      });
+    }
+
+    function markBillItemPaidAndConsumeStandby(cardId, itemId, extraPaidAmount = null) {
       const card = state.billingCards.find(c => c.id === cardId);
       const item = card?.items.find(i => i.id === itemId);
       if (!card || !item) return;
 
-      item.paidAmount = item.amount;
-      if (item.standby?.active && !item.standby.consumed) {
+      const prevPaid = getItemPaidAmount(item);
+      const nextPaid = extraPaidAmount === null
+        ? item.amount
+        : Math.min(item.amount, prevPaid + Math.max(0, Number(extraPaidAmount) || 0));
+      const paidDelta = Math.max(0, nextPaid - prevPaid);
+      const deltaFraction = item.amount > 0 ? paidDelta / item.amount : 0;
+      const semDelta = Number((getPersonAssignedShare(item, 'Sem') * deltaFraction).toFixed(2));
+
+      item.paidAmount = nextPaid;
+      if (semDelta > 0) {
+        recordPersonalSemSpend(`${card.bank}: ${item.name}`, semDelta, item.date || card.date, card.bank, `item_${item.id}_${Date.now()}`);
+      }
+
+      if (isItemFullyPaid(item) && item.standby?.active && !item.standby.consumed) {
         item.standby.consumed = true;
         item.standby.active = false;
-        showToast('Marked paid & consumed standby hold (no double deduction).', 'success');
-      } else {
-        showToast('Marked item as paid.', 'success');
+        showToast(`Paid (logged ${formatPeso(semDelta)} Sem spend) & consumed standby.`, 'success');
+      } else if (semDelta > 0) {
+        showToast(`Recorded payment (logged ${formatPeso(semDelta)} Sem spend).`, 'success');
       }
+    }
+
+    function payGroupCardAsWhole(cardId) {
+      const card = state.billingCards.find(c => c.id === cardId);
+      if (!card) return;
+
+      let semRemainingDelta = 0;
+      (card.items || []).forEach(item => {
+        const remFrac = item.amount > 0 ? getItemRemaining(item) / item.amount : 0;
+        semRemainingDelta += getPersonAssignedShare(item, 'Sem') * remFrac;
+        item.paidAmount = item.amount;
+        if (item.standby?.active && !item.standby.consumed) {
+          item.standby.consumed = true;
+          item.standby.active = false;
+        }
+      });
+
+      if (card.standby?.active && !card.standby.consumed) {
+        card.standby.consumed = true;
+        card.standby.active = false;
+      }
+
+      const semSpend = Number(semRemainingDelta.toFixed(2));
+      if (semSpend > 0) {
+        recordPersonalSemSpend(`${card.bank} (Whole Bill)`, semSpend, card.date || todayISO(), card.bank, `group_${card.id}_${Date.now()}`);
+      }
+      showToast(`Settled ${card.bank} • Logged ${formatPeso(semSpend)} Sem share to spend.`, 'success');
     }
 
     function matchesCutoff(isoDate) {
@@ -869,12 +1045,14 @@
       let remaining = 0;
       state.billingCards.forEach(card => {
         (card.items || []).forEach(item => {
-          if (!isSemPerson(item.person)) return;
+          const share = getPersonAssignedShare(item, 'Sem');
+          if (share <= 0) return;
           const dt = item.date || card.date;
           if (!matchesCutoff(dt)) return;
-          total += Number(item.amount) || 0;
-          paid += getItemPaidAmount(item);
-          remaining += getItemRemaining(item);
+          const frac = getItemPaidFraction(item);
+          total += share;
+          paid += share * frac;
+          remaining += share * (1 - frac);
         });
       });
       return { total, paid, remaining };
@@ -979,7 +1157,7 @@
 
     function ensurePersonExists(name) {
       const clean = String(name || '').trim();
-      if (!clean) return 'Sem';
+      if (!clean || clean.toLowerCase() === 'shared') return 'Sem';
       const existing = state.people.find(p => p.toLowerCase() === clean.toLowerCase());
       if (existing) return existing;
       const formatted = clean.charAt(0).toUpperCase() + clean.slice(1);
@@ -988,14 +1166,12 @@
     }
 
     /**
-     * Builds the per-person billing report sorted nearest-due-date first:
-     *
+     * Per-person billing report sorted nearest-due-date first:
      * BANK / Due: Jan 12, 2026
-     * • Item - price
      * • Item - price
      * **Total: ₱X,XXX.XX**
      * _____________________________
-     * (no trailing divider after the final billing block)
+     * (no trailing divider after the final block)
      */
     function buildPersonReport(personName, bankFilter = 'all', cutoffFilter = 'all') {
       const sortedCards = getSortedBillingCards(state.billingCards);
@@ -1007,27 +1183,40 @@
       sortedCards.forEach(card => {
         if (bankFilter !== 'all' && card.bank !== bankFilter) return;
 
-        const matchingItems = (card.items || []).filter(item => {
-          if (String(item.person || '').toLowerCase() !== String(personName || '').toLowerCase()) return false;
-          const dt = item.date || card.date;
-          if (cutoffFilter !== 'all' && getCutoffKey(dt) !== cutoffFilter) return false;
-          return true;
-        });
+        const matching = (card.items || [])
+          .filter(item => {
+            const dt = item.date || card.date;
+            if (cutoffFilter !== 'all' && getCutoffKey(dt) !== cutoffFilter) return false;
+            return itemInvolvesPerson(item, personName);
+          })
+          .map(item => {
+            const share = getPersonAssignedShare(item, personName);
+            const norm = normalizeItemSplits(item);
+            const frac = getItemPaidFraction(item);
+            return {
+              item,
+              share,
+              paidShare: share * frac,
+              remShare: share * (1 - frac),
+              isShared: norm.shared,
+              totalAmt: norm.total
+            };
+          })
+          .filter(x => x.share > 0);
 
-        if (!matchingItems.length) return;
+        if (!matching.length) return;
 
         let blockTotal = 0;
-        matchingItems.forEach(item => {
-          const amt = Number(item.amount) || 0;
-          blockTotal += amt;
-          grandTotal += amt;
-          grandPaid += getItemPaidAmount(item);
-          grandRemaining += getItemRemaining(item);
+        const itemLines = matching.map(x => {
+          blockTotal += x.share;
+          grandTotal += x.share;
+          grandPaid += x.paidShare;
+          grandRemaining += x.remShare;
+          const tag = x.isShared ? ` (Shared of ${formatPeso(x.totalAmt)})` : '';
+          return `• ${x.item.name}${tag} - ${formatPeso(x.share)}`;
         });
 
         const dueLabel = card.date ? formatShortDate(card.date) : 'No date';
-        const itemLines = matchingItems.map(item => `• ${item.name} - ${formatPeso(item.amount)}`);
-
         blocks.push([
           `${card.bank} / Due: ${dueLabel}`,
           ...itemLines,
@@ -1083,9 +1272,7 @@
       return `
         <header class="flex items-center justify-between gap-3 rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] px-4 py-3 shadow-xs">
           <div class="flex items-center gap-2.5 min-w-0">
-            <div class="h-10 w-10 shrink-0 overflow-hidden rounded-2xl border border-[#E8DFD1] ${avatar.anim}">
-              ${avatar.svg}
-            </div>
+            <div class="h-10 w-10 shrink-0 overflow-hidden rounded-2xl border border-[#E8DFD1] ${avatar.anim}">${avatar.svg}</div>
             <div class="min-w-0">
               <div class="truncate text-sm font-extrabold tracking-tight text-[#2E2A26]">Semzee Budget</div>
               <div class="truncate text-[11px] text-[#766B5D]">${escapeHtml(state.profile.name || 'Sem')}’s Workspace</div>
@@ -1169,12 +1356,10 @@
       const remindersHtml = reminders.length
         ? reminders.map(r => `
             <div class="rounded-2xl border border-[#E7D8B9] bg-[#FFF9EC] p-3.5 space-y-2">
-              <div class="flex items-start justify-between gap-2">
-                <div>
-                  <span class="rounded-full bg-[#EFE3C6] px-2 py-0.5 text-[10px] font-bold text-[#6E5320]">AI Reminder • ${escapeHtml(r.direction)}</span>
-                  <div class="mt-1 text-sm font-bold text-[#2E2A26]">${escapeHtml(r.title)}</div>
-                  <div class="text-xs text-[#6D6255]">“${escapeHtml(r.line)}”</div>
-                </div>
+              <div>
+                <span class="rounded-full bg-[#EFE3C6] px-2 py-0.5 text-[10px] font-bold text-[#6E5320]">AI Reminder • ${escapeHtml(r.direction)}</span>
+                <div class="mt-1 text-sm font-bold text-[#2E2A26]">${escapeHtml(r.title)}</div>
+                <div class="text-xs text-[#6D6255]">“${escapeHtml(r.line)}”</div>
               </div>
               <div class="flex flex-wrap gap-1.5">
                 <button type="button" data-snooze-reminder="${escapeHtml(r.id)}" class="rounded-xl border border-[#DFD5C5] bg-white px-2.5 py-1 text-[11px] font-semibold">Snooze 24h</button>
@@ -1260,7 +1445,7 @@
       const banks = Array.from(new Set(state.billingCards.map(c => c.bank)));
       const peopleList = Array.from(new Set([
         ...state.people,
-        ...state.billingCards.flatMap(c => (c.items || []).map(i => i.person))
+        ...state.billingCards.flatMap(c => (c.items || []).flatMap(i => Object.keys(normalizeItemSplits(i).splits)))
       ]));
       if (!peopleList.includes(reportPerson)) reportPerson = peopleList[0] || 'Sem';
 
@@ -1271,7 +1456,7 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-base font-bold text-[#2E2A26]">Per-Person Billing Report Generator</h2>
-              <p class="text-xs text-[#766B5D]">Sorted: Nearest Due First • Clean copy-ready blocks.</p>
+              <p class="text-xs text-[#766B5D]">Sorted: Nearest Due First • Shared items show only assigned share.</p>
             </div>
             <button type="button" id="btn-copy-person-report" class="rounded-full bg-[#2E2A26] px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-[#3B3530]">
               Copy Report
@@ -1356,7 +1541,7 @@
               ${breakdownRows || '<div class="text-xs text-[#9A8F82]">No bank cards toggled ON.</div>'}
               ${state.formula.subtractUnpaidSemBills ? `
                 <div class="flex items-center justify-between text-xs border-t border-[#2E2722] pt-1.5">
-                  <span class="text-[#B8AFA3]">− Sem's Unpaid Bills</span>
+                  <span class="text-[#B8AFA3]">− Sem's Unpaid Bills (assigned share)</span>
                   <span class="font-semibold tabular-nums text-[#E69A8B]">${escapeHtml(formatPeso(semBills.remaining))}</span>
                 </div>
               ` : ''}
@@ -1438,7 +1623,7 @@
         </section>
       `;
 
-      // Two personal "SEM" cutoff cards only (1–15 and 16–End)
+      // Personal "SEM" cutoff cards (2 only: 1–15 and 16–End) using assigned SEM share
       const labels = currentMonthCutoffLabels();
       const semCutoffs = [
         { key: '1-15', title: `My Bills: ${labels.first}`, hint: 'Paid by End-of-Month Salary' },
@@ -1446,19 +1631,20 @@
       ];
 
       const semCardsHtml = semCutoffs.map(cut => {
-        const items = [];
+        const rows = [];
         getSortedBillingCards(state.billingCards).forEach(card => {
           (card.items || []).forEach(item => {
-            if (!isSemPerson(item.person)) return;
+            const share = getPersonAssignedShare(item, 'Sem');
+            if (share <= 0) return;
             const due = item.date || card.date;
             if (getCutoffKey(due) !== cut.key) return;
-            items.push({ card, item, due });
+            rows.push({ card, item, due, share, remShare: getPersonAssignedRemaining(item, 'Sem') });
           });
         });
-        items.sort((a, b) => (parseDueTimestamp(a.due) ?? 9e15) - (parseDueTimestamp(b.due) ?? 9e15));
+        rows.sort((a, b) => (parseDueTimestamp(a.due) ?? 9e15) - (parseDueTimestamp(b.due) ?? 9e15));
 
-        const total = items.reduce((s, x) => s + (Number(x.item.amount) || 0), 0);
-        const rem = items.reduce((s, x) => s + getItemRemaining(x.item), 0);
+        const total = rows.reduce((s, x) => s + x.share, 0);
+        const rem = rows.reduce((s, x) => s + x.remShare, 0);
         const isOpen = Boolean(state.semCutoffExpanded[cut.key]);
 
         return `
@@ -1466,7 +1652,7 @@
             <button type="button" data-toggle-sem-cutoff="${cut.key}" class="w-full flex items-center justify-between gap-3 text-left">
               <div>
                 <div class="text-sm font-bold text-[#2E2A26]">${escapeHtml(cut.title)}</div>
-                <div class="text-[11px] text-[#766B5D]">${escapeHtml(cut.hint)} • ${items.length} item${items.length === 1 ? '' : 's'}</div>
+                <div class="text-[11px] text-[#766B5D]">${escapeHtml(cut.hint)} • ${rows.length} item${rows.length === 1 ? '' : 's'}</div>
               </div>
               <div class="text-right tabular-nums">
                 <div class="text-sm font-extrabold text-[#2E2A26]">${escapeHtml(formatPeso(total))}</div>
@@ -1475,28 +1661,24 @@
             </button>
             ${isOpen ? `
               <div class="mt-3 pt-3 border-t border-[#F0E9DE] space-y-2">
-                ${items.length ? items.map(({ card, item, due }) => {
+                ${rows.length ? rows.map(({ card, item, due, share, remShare }) => {
                   const paid = isItemFullyPaid(item);
-                  const st = item.standby;
-                  const stBank = st?.active && !st.consumed ? state.accounts.find(a => a.id === st.accountId) : null;
+                  const sharedNote = formatShareSummary(item);
                   return `
                     <div class="rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] p-3 space-y-1.5">
                       <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">
                           <div class="text-xs font-bold text-[#2E2A26] ${paid ? 'line-through text-[#8C8275]' : ''}">${escapeHtml(item.name)}</div>
                           <div class="text-[11px] text-[#766B5D]">Due: ${escapeHtml(formatShortDate(due))} • ${escapeHtml(card.bank)}</div>
+                          ${sharedNote ? `<div class="text-[10px] font-semibold text-[#5D7A64]">${escapeHtml(sharedNote)}</div>` : ''}
                           ${item.note ? `<div class="text-[11px] text-[#5A5045] italic">${escapeHtml(item.note)}</div>` : ''}
                         </div>
                         <div class="text-right shrink-0 tabular-nums">
-                          <div class="text-xs font-extrabold">${escapeHtml(formatPeso(item.amount))}</div>
-                          ${stBank ? `<button type="button" data-open-standby-modal="${escapeHtml(stBank.id)}" class="mt-0.5 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]">Standby ${escapeHtml(formatPeso(st.amount))} (${escapeHtml(stBank.name)})</button>` : ''}
+                          <div class="text-xs font-extrabold">${escapeHtml(formatPeso(share))}</div>
+                          <div class="text-[10px] ${remShare > 0 ? 'text-[#B55D4C]' : 'text-[#5D7A64]'}">${remShare > 0 ? `Rem ${escapeHtml(formatPeso(remShare))}` : 'Paid'}</div>
                         </div>
                       </div>
-                      <div class="flex flex-wrap items-center gap-1.5">
-                        ${!paid ? `<button type="button" data-standby-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-lg border border-[#E7D8B9] bg-[#FFF9EC] px-2.5 py-1 text-[11px] font-semibold text-[#6E5320]">${stBank ? 'Change Standby' : 'Payment Standby'}</button>` : ''}
-                        ${stBank ? `<button type="button" data-release-standby="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-lg border border-[#E8DFD1] bg-white px-2.5 py-1 text-[11px] font-semibold">Release</button>` : ''}
-                        ${!paid ? `<button type="button" data-pay-sem-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-lg bg-[#5D7A64] px-2.5 py-1 text-[11px] font-semibold text-white">Mark Paid</button>` : '<span class="text-[11px] font-semibold text-[#5D7A64]">✓ Paid</span>'}
-                      </div>
+                      ${!paid ? `<button type="button" data-pay-sem-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-lg bg-[#5D7A64] px-2.5 py-1 text-[11px] font-semibold text-white">Mark Paid (Log Sem Share)</button>` : '<span class="text-[11px] font-semibold text-[#5D7A64]">✓ Paid</span>'}
                     </div>
                   `;
                 }).join('') : `<div class="rounded-xl border border-dashed border-[#E8DFD1] p-3 text-center text-xs text-[#766B5D]">No SEM bills in this cutoff.</div>`}
@@ -1510,7 +1692,7 @@
         <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3">
           <div>
             <h2 class="text-base font-bold text-[#2E2A26]">My Bills (SEM Cut-offs)</h2>
-            <p class="text-xs text-[#766B5D]">Two cut-offs only • Tap to view exact due dates, notes &amp; Payment Standby.</p>
+            <p class="text-xs text-[#766B5D]">Two cut-offs only • Tap to view exact due dates, shared splits &amp; notes.</p>
           </div>
           <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">${semCardsHtml}</div>
         </section>
@@ -1627,6 +1809,7 @@
         </section>
       `;
 
+      // Group-First Billings (paid as a whole lump sum, expandable for item reference)
       const sortedBillingCards = getSortedBillingCards(state.billingCards);
       const billingCardsHtml = sortedBillingCards.length
         ? sortedBillingCards.map(card => {
@@ -1634,130 +1817,101 @@
             const allItems = card.items || [];
             const cardTotal = allItems.reduce((s, x) => s + (Number(x.amount) || 0), 0);
             const cardRemaining = allItems.reduce((s, x) => s + getItemRemaining(x), 0);
+            const semShareTotal = allItems.reduce((s, x) => s + getPersonAssignedShare(x, 'Sem'), 0);
             const urgencyBadge = getDueUrgencyBadge(card.date);
-            const filterMode = cardFilters[card.id] || 'all';
-            const selectedMap = cardSelectedItems[card.id] || {};
-            const selectedIds = Object.keys(selectedMap).filter(k => selectedMap[k]);
+            const groupStandbyBank = card.standby?.active && !card.standby.consumed
+              ? state.accounts.find(a => a.id === card.standby.accountId)
+              : null;
 
+            const filterMode = cardFilters[card.id] || 'all';
             const filteredItems = allItems.filter(it => {
               if (filterMode === 'unpaid') return !isItemFullyPaid(it);
               if (filterMode === 'paid') return isItemFullyPaid(it);
               return true;
             });
 
-            const grouped = {};
-            filteredItems.forEach(it => {
-              const p = it.person || 'Sem';
-              if (!grouped[p]) grouped[p] = [];
-              grouped[p].push(it);
-            });
-
             const expandedBody = !isExpanded ? '' : `
-              <div class="mt-3 pt-3 border-t border-[#F0E9DE] space-y-3">
-                <div class="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E8DFD1] bg-[#FAF6F0]/95 px-3 py-2 backdrop-blur-xs">
+              <div class="mt-3 pt-3 border-t border-[#F0E9DE] space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FAF6F0] px-3 py-2 text-[11px]">
                   <div class="flex items-center gap-1">
                     ${['all', 'unpaid', 'paid'].map(m => `
-                      <button type="button" data-card-filter="${escapeHtml(card.id)}::${m}" class="rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                      <button type="button" data-card-filter="${escapeHtml(card.id)}::${m}" class="rounded-full px-2.5 py-1 font-semibold ${
                         filterMode === m ? 'bg-[#2E2A26] text-white' : 'bg-white text-[#5A5045]'
                       }">${m.charAt(0).toUpperCase() + m.slice(1)}</button>
                     `).join('')}
                   </div>
-                  <button type="button" data-select-unpaid="${escapeHtml(card.id)}" class="rounded-full border border-[#E8DFD1] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#2E2A26]">
-                    Select Unpaid
-                  </button>
+                  <button type="button" data-add-item-card="${escapeHtml(card.id)}" class="rounded-full border border-[#E8DFD1] bg-white px-2.5 py-1 font-semibold">+ Add Item</button>
                 </div>
 
-                ${Object.entries(grouped).length ? Object.entries(grouped).map(([personName, items]) => {
-                  const pTotal = items.reduce((s, x) => s + (Number(x.amount) || 0), 0);
-                  const pRem = items.reduce((s, x) => s + getItemRemaining(x), 0);
+                ${filteredItems.length ? filteredItems.map(item => {
+                  const paid = isItemFullyPaid(item);
+                  const norm = normalizeItemSplits(item);
+                  const sharedText = formatShareSummary(item);
                   return `
-                    <div class="rounded-2xl border border-[#E8DFD1] bg-[#FFFDF9] p-3 space-y-2">
-                      <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="text-xs font-bold">${escapeHtml(personName)} • Total ${escapeHtml(formatPeso(pTotal))} • Rem ${escapeHtml(formatPeso(pRem))}</div>
-                        <button type="button" data-report-person="${escapeHtml(personName)}" class="text-xs font-semibold text-[#5D7A64] underline">Generate Report</button>
+                    <div id="bill-item-${escapeHtml(item.id)}" class="rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] px-3 py-2 flex items-start justify-between gap-2">
+                      <div class="min-w-0">
+                        <div class="text-xs font-semibold text-[#2E2A26] ${paid ? 'line-through text-[#8C8275]' : ''}">${escapeHtml(item.name)}</div>
+                        <div class="text-[10px] text-[#766B5D]">${norm.shared ? escapeHtml(sharedText) : escapeHtml(item.person)} • ${escapeHtml(formatShortDate(item.date || card.date))}</div>
                       </div>
-                      ${items.map(item => {
-                        const paid = isItemFullyPaid(item);
-                        const rem = getItemRemaining(item);
-                        const { tag, cleanName } = extractInstallmentBadge(item.name);
-                        const isCheckedSel = Boolean(selectedMap[item.id]);
-                        const stBank = item.standby?.active && !item.standby.consumed
-                          ? state.accounts.find(a => a.id === item.standby.accountId)
-                          : null;
-                        return `
-                          <div id="bill-item-${escapeHtml(item.id)}" class="rounded-xl border border-[#E8DFD1] bg-white px-3 py-2.5 space-y-1.5">
-                            <div class="flex items-start justify-between gap-2">
-                              <div class="flex items-start gap-2 min-w-0">
-                                <input type="checkbox" data-select-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" ${isCheckedSel ? 'checked' : ''} class="mt-0.5 h-4 w-4 shrink-0 accent-[#2E2A26]" title="Select for bulk delete" />
-                                <label class="flex items-start gap-2 cursor-pointer min-w-0">
-                                  <input type="checkbox" data-toggle-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" ${paid ? 'checked' : ''} class="mt-0.5 h-4 w-4 shrink-0 accent-[#5D7A64]" />
-                                  <span class="text-xs leading-snug break-words ${paid ? 'line-through text-[#8C8275]' : 'font-semibold text-[#2E2A26]'}">${escapeHtml(cleanName)}</span>
-                                </label>
-                              </div>
-                              <div class="text-right shrink-0 tabular-nums">
-                                <div class="text-xs font-bold text-[#2E2A26]">${escapeHtml(formatPeso(item.amount))}</div>
-                                ${!paid ? `<button type="button" data-partial-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="mt-0.5 rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-2 py-0.5 text-[10px] font-semibold text-[#B55D4C]">Rem ${escapeHtml(formatPeso(rem))}</button>` : '<span class="text-[10px] font-semibold text-[#5D7A64]">Paid</span>'}
-                              </div>
-                            </div>
-                            <div class="flex flex-wrap items-center justify-between gap-2 pl-12 text-[10px] text-[#766B5D]">
-                              <div class="flex items-center gap-2">
-                                ${tag ? `<span class="rounded-md bg-[#F4EFE6] px-1.5 py-0.5 font-bold text-[#5A5045]">${escapeHtml(tag)}</span>` : ''}
-                                <span>${escapeHtml(formatShortDate(item.date || card.date))}</span>
-                              </div>
-                              ${!paid ? `<button type="button" data-standby-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-full bg-[#FFF9EC] border border-[#E7D8B9] px-2 py-0.5 font-semibold text-[#6E5320]">${stBank ? `Standby ${escapeHtml(formatPeso(item.standby.amount))}` : 'Standby'}</button>` : ''}
-                            </div>
-                          </div>
-                        `;
-                      }).join('')}
+                      <div class="text-right shrink-0 tabular-nums">
+                        <div class="text-xs font-bold">${escapeHtml(formatPeso(item.amount))}</div>
+                        <div class="text-[10px] ${paid ? 'text-[#5D7A64]' : 'text-[#B55D4C]'}">${paid ? 'Paid' : `Rem ${escapeHtml(formatPeso(getItemRemaining(item)))}`}</div>
+                      </div>
                     </div>
                   `;
-                }).join('') : `<div class="rounded-2xl border border-dashed border-[#E8DFD1] p-4 text-center text-xs text-[#766B5D]">No items match this filter.</div>`}
-
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E8DFD1] bg-[#FAF6F0] px-3 py-2 text-[11px] tabular-nums">
-                  <span><strong>${allItems.length}</strong> items • Rem <strong>${escapeHtml(formatPeso(cardRemaining))}</strong></span>
-                  <span>Selected: <strong>${selectedIds.length}</strong></span>
-                </div>
-
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <button type="button" data-add-item-card="${escapeHtml(card.id)}" class="rounded-xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] px-3 py-2 text-xs font-semibold">+ Add Item</button>
-                  <div class="flex items-center gap-1.5">
-                    ${selectedIds.length > 0 ? `<button type="button" data-delete-selected="${escapeHtml(card.id)}" class="rounded-xl bg-[#B55D4C] px-3 py-1.5 text-xs font-semibold text-white">Delete (${selectedIds.length})</button>` : ''}
-                    <button type="button" data-edit-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#E8DFD1] px-3 py-1.5 text-xs">Edit</button>
-                    <button type="button" data-delete-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#F0D8D3] bg-[#FDF6F5] px-3 py-1.5 text-xs text-[#B55D4C]">Delete</button>
-                  </div>
-                </div>
+                }).join('') : '<div class="rounded-xl border border-dashed border-[#E8DFD1] p-3 text-center text-xs text-[#766B5D]">No items in this group.</div>'}
               </div>
             `;
 
             return `
-              <div class="rounded-2xl border border-[#E8DFD1] bg-white p-4">
-                <button type="button" data-toggle-card="${escapeHtml(card.id)}" class="w-full flex items-center justify-between gap-3 text-left">
-                  <div>
+              <div class="rounded-2xl border border-[#E8DFD1] bg-white p-4 space-y-3">
+                <div class="flex items-start justify-between gap-3">
+                  <button type="button" data-toggle-card="${escapeHtml(card.id)}" class="flex-1 text-left">
                     <div class="flex items-center flex-wrap text-sm font-bold text-[#2E2A26]">
                       <span>${escapeHtml(card.bank)}</span>
                       ${urgencyBadge}
                     </div>
-                    <div class="text-xs text-[#766B5D]">Due: ${escapeHtml(formatShortDate(card.date))} • ${escapeHtml(getCutoffLabel(card.date))}</div>
+                    <div class="text-xs text-[#766B5D]">Due: ${escapeHtml(formatShortDate(card.date))} • ${escapeHtml(getCutoffLabel(card.date))} • ${allItems.length} item${allItems.length === 1 ? '' : 's'}</div>
+                    <div class="text-[11px] text-[#5D7A64] font-medium">My Share (Sem): ${escapeHtml(formatPeso(semShareTotal))}</div>
+                  </button>
+                  <div class="text-right tabular-nums shrink-0">
+                    <div class="text-base font-extrabold text-[#2E2A26]">${escapeHtml(formatPeso(cardTotal))}</div>
+                    <div class="text-[11px] ${cardRemaining > 0 ? 'text-[#B55D4C]' : 'text-[#5D7A64]'}">${cardRemaining > 0 ? `Rem ${escapeHtml(formatPeso(cardRemaining))}` : 'Settled'}</div>
                   </div>
-                  <div class="text-right tabular-nums">
-                    <div class="text-sm font-extrabold text-[#2E2A26]">${escapeHtml(formatPeso(cardTotal))}</div>
-                    <div class="text-[11px] ${cardRemaining > 0 ? 'text-[#B55D4C]' : 'text-[#5D7A64]'}">${cardRemaining > 0 ? `Rem ${escapeHtml(formatPeso(cardRemaining))}` : 'Settled'} ${isExpanded ? '▴' : '▾'}</div>
+                </div>
+
+                ${groupStandbyBank ? `
+                  <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7D8B9] bg-[#FFF9EC] px-3 py-2 text-[11px]">
+                    <span class="font-semibold text-[#92400E]">Standby ${escapeHtml(formatPeso(card.standby.amount))} on ${escapeHtml(groupStandbyBank.name)}</span>
+                    <div class="flex gap-1.5">
+                      <button type="button" data-open-standby-modal="${escapeHtml(groupStandbyBank.id)}" class="underline font-bold text-[#92400E]">Breakdown</button>
+                      <button type="button" data-release-group-standby="${escapeHtml(card.id)}" class="rounded-lg border border-[#E8DFD1] bg-white px-2 py-0.5 font-semibold">Release</button>
+                    </div>
                   </div>
-                </button>
+                ` : ''}
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${cardRemaining > 0 ? `<button type="button" data-pay-group-card="${escapeHtml(card.id)}" class="rounded-xl bg-[#5D7A64] px-3 py-1.5 text-xs font-semibold text-white">Pay Group Bill</button>` : '<span class="rounded-xl bg-[#EEF6F0] px-3 py-1.5 text-xs font-semibold text-[#264B31]">✓ Paid</span>'}
+                  ${cardRemaining > 0 ? `<button type="button" data-standby-group-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#E7D8B9] bg-[#FFF9EC] px-3 py-1.5 text-xs font-semibold text-[#6E5320]">${groupStandbyBank ? 'Change Standby' : 'Payment Standby'}</button>` : ''}
+                  <button type="button" data-toggle-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#E8DFD1] bg-[#FAF6F0] px-3 py-1.5 text-xs font-semibold">${isExpanded ? 'Hide Items' : 'Items'}</button>
+                  <button type="button" data-edit-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#E8DFD1] px-2.5 py-1.5 text-xs">Edit</button>
+                  <button type="button" data-delete-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#F0D8D3] bg-[#FDF6F5] px-2.5 py-1.5 text-xs text-[#B55D4C]">×</button>
+                </div>
+
                 ${expandedBody}
               </div>
             `;
           }).join('')
-        : `<div class="rounded-2xl border border-dashed border-[#E8DFD1] p-6 text-center text-xs text-[#766B5D]">No billing cards yet.</div>`;
+        : `<div class="rounded-2xl border border-dashed border-[#E8DFD1] p-6 text-center text-xs text-[#766B5D]">No billing groups yet.</div>`;
 
       const billingCardsSectionHtml = `
         <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3.5">
           <div class="flex items-center justify-between gap-2">
             <div>
-              <h2 class="text-base font-bold text-[#2E2A26]">Billings</h2>
-              <p class="text-xs text-[#766B5D]">Sorted: Nearest Due First • Tap a bank card to expand.</p>
+              <h2 class="text-base font-bold text-[#2E2A26]">Group Billings</h2>
+              <p class="text-xs text-[#766B5D]">Sorted: Nearest Due First • Paid as a whole lump sum (logs Sem share to spend).</p>
             </div>
-            <button type="button" id="btn-add-billing-card" class="rounded-full bg-[#2E2A26] px-3.5 py-2 text-xs font-semibold text-white">+ Bank Card</button>
+            <button type="button" id="btn-add-billing-card" class="rounded-full bg-[#2E2A26] px-3.5 py-2 text-xs font-semibold text-white">+ Group Bill</button>
           </div>
           <div class="space-y-2.5">${billingCardsHtml}</div>
         </section>
@@ -1819,9 +1973,7 @@
         document.querySelectorAll('[data-pick-avatar]').forEach(btn => {
           btn.addEventListener('click', () => {
             state.profile.avatarId = btn.getAttribute('data-pick-avatar') || 'cat_sage';
-            saveState();
-            renderApp();
-            showToast('Avatar updated.', 'success');
+            saveState(); renderApp(); showToast('Avatar updated.', 'success');
           });
         });
 
@@ -1876,9 +2028,7 @@
           const text = ($('note-composer-text')?.value || '').trim();
           if (!text) { showToast('Write a note first.', 'error'); return; }
           state.profile.cashNotes.unshift({
-            id: uid('cn'),
-            text,
-            date: todayISO(),
+            id: uid('cn'), text, date: todayISO(),
             cashMode: $('note-cash-mode')?.value || 'cash_auto',
             cashSourceBank: $('note-cash-bank')?.value || ''
           });
@@ -1892,14 +2042,12 @@
             saveState(); renderApp();
           });
         });
-
         document.querySelectorAll('[data-snooze-reminder]').forEach(btn => {
           btn.addEventListener('click', () => {
             state.profile.snoozedReminders[btn.getAttribute('data-snooze-reminder')] = Date.now() + 86400000;
             saveState(); renderApp();
           });
         });
-
         document.querySelectorAll('[data-dismiss-reminder]').forEach(btn => {
           btn.addEventListener('click', () => {
             const id = btn.getAttribute('data-dismiss-reminder');
@@ -1920,7 +2068,6 @@
         return;
       }
 
-      // Budget tab events
       $('btn-toggle-breakdown')?.addEventListener('click', () => { showFormulaBreakdown = !showFormulaBreakdown; renderApp(); });
       $('btn-open-formula')?.addEventListener('click', openFormulaModal);
       $('btn-manage-people')?.addEventListener('click', openPeopleModal);
@@ -1959,21 +2106,6 @@
         btn.addEventListener('click', () => {
           const key = btn.getAttribute('data-toggle-sem-cutoff');
           state.semCutoffExpanded[key] = !state.semCutoffExpanded[key];
-          saveState(); renderApp();
-        });
-      });
-
-      document.querySelectorAll('[data-standby-item]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const [cid, iid] = (btn.getAttribute('data-standby-item') || '').split('::');
-          openStandbyModal(cid, iid);
-        });
-      });
-
-      document.querySelectorAll('[data-release-standby]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const [cid, iid] = (btn.getAttribute('data-release-standby') || '').split('::');
-          releaseBillStandby(cid, iid);
           saveState(); renderApp();
         });
       });
@@ -2028,14 +2160,18 @@
         const cardId = uid('card');
         state.billingCards.unshift({
           id: cardId, bank, date,
-          items: parsed.map(p => ({
-            id: uid('it'), person: ensurePersonExists(p.person), name: p.name,
-            amount: p.amount, paidAmount: 0, date, note: '',
-            standby: { active: false, accountId: '', amount: 0, consumed: false }
-          }))
+          standby: { active: false, accountId: '', amount: 0, consumed: false },
+          items: parsed.map(p => {
+            const person = ensurePersonExists(p.person);
+            return {
+              id: uid('it'), person, name: p.name, amount: p.amount, paidAmount: 0, date, note: '',
+              shared: false, splits: { [person]: p.amount },
+              standby: { active: false, accountId: '', amount: 0, consumed: false }
+            };
+          })
         });
         state.expandedCards[cardId] = true;
-        saveState(); renderApp(); showToast(`Created ${bank} billing card.`, 'success');
+        saveState(); renderApp(); showToast(`Created ${bank} group bill.`, 'success');
       });
 
       document.querySelectorAll('[data-toggle-card]').forEach(btn => {
@@ -2054,36 +2190,21 @@
         });
       });
 
-      document.querySelectorAll('[data-select-unpaid]').forEach(btn => {
+      document.querySelectorAll('[data-pay-group-card]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const cid = btn.getAttribute('data-select-unpaid');
-          const card = state.billingCards.find(c => c.id === cid);
-          if (!card) return;
-          const next = {};
-          (card.items || []).forEach(it => { if (!isItemFullyPaid(it)) next[it.id] = true; });
-          cardSelectedItems[cid] = next;
-          renderApp();
+          payGroupCardAsWhole(btn.getAttribute('data-pay-group-card'));
+          saveState(); renderApp();
         });
       });
 
-      document.querySelectorAll('[data-select-item]').forEach(el => {
-        el.addEventListener('change', () => {
-          const [cid, iid] = (el.getAttribute('data-select-item') || '').split('::');
-          if (!cardSelectedItems[cid]) cardSelectedItems[cid] = {};
-          cardSelectedItems[cid][iid] = el.checked;
-          renderApp();
-        });
+      document.querySelectorAll('[data-standby-group-card]').forEach(btn => {
+        btn.addEventListener('click', () => openGroupStandbyModal(btn.getAttribute('data-standby-group-card')));
       });
 
-      document.querySelectorAll('[data-delete-selected]').forEach(btn => {
+      document.querySelectorAll('[data-release-group-standby]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const cid = btn.getAttribute('data-delete-selected');
-          const card = state.billingCards.find(c => c.id === cid);
-          const sel = cardSelectedItems[cid] || {};
-          if (!card) return;
-          card.items = (card.items || []).filter(it => !sel[it.id]);
-          cardSelectedItems[cid] = {};
-          saveState(); renderApp(); showToast('Deleted selected items.', 'neutral');
+          releaseGroupStandby(btn.getAttribute('data-release-group-standby'));
+          saveState(); renderApp();
         });
       });
 
@@ -2097,32 +2218,6 @@
         });
       });
       document.querySelectorAll('[data-add-item-card]').forEach(btn => btn.addEventListener('click', () => openAddItemModal(btn.getAttribute('data-add-item-card'))));
-      document.querySelectorAll('[data-report-person]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          reportPerson = btn.getAttribute('data-report-person') || 'Sem';
-          reportBank = 'all';
-          reportCutoff = 'all';
-          state.activeTab = 'reports';
-          saveState(); renderApp();
-        });
-      });
-      document.querySelectorAll('[data-toggle-item]').forEach(el => {
-        el.addEventListener('change', () => {
-          const [cid, iid] = (el.getAttribute('data-toggle-item') || '').split('::');
-          if (el.checked) markBillItemPaidAndConsumeStandby(cid, iid);
-          else {
-            const item = state.billingCards.find(c => c.id === cid)?.items.find(i => i.id === iid);
-            if (item) item.paidAmount = 0;
-          }
-          saveState(); renderApp();
-        });
-      });
-      document.querySelectorAll('[data-partial-item]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const [cid, iid] = (btn.getAttribute('data-partial-item') || '').split('::');
-          openPartialPaymentModal(cid, iid);
-        });
-      });
 
       $('btn-export-json')?.addEventListener('click', () => {
         const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -2140,44 +2235,57 @@
     }
 
     // ---------------------------------------------------------
-    // Modals
+    // Modals (including Shared-Item Split Builder)
     // ---------------------------------------------------------
-    function openStandbyModal(cardId, itemId) {
+    function renderSharedSplitEditorHtml(peopleList, totalAmt, mode, existingSplits) {
+      if (mode !== 'shared') return '';
+      const activePeople = peopleList.length ? peopleList : ['Sem'];
+      const equal = buildEqualSplits(totalAmt, activePeople);
+      return `
+        <div class="rounded-2xl border border-[#E8DFD1] bg-[#FAF6F0] p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold text-[#2E2A26]">Assigned Shares (₱)</span>
+            <button type="button" id="btn-split-equal" class="rounded-lg bg-white border border-[#E8DFD1] px-2 py-0.5 text-[10px] font-semibold">Split Equally</button>
+          </div>
+          ${activePeople.map(p => {
+            const val = existingSplits && existingSplits[p] !== undefined ? existingSplits[p] : (equal[p] ?? 0);
+            return `
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold">${escapeHtml(p)}</span>
+                <input type="number" step="0.01" min="0" data-split-person="${escapeHtml(p)}" value="${Number(val).toFixed(2)}" class="w-28 rounded-lg border border-[#E8DFD1] bg-white px-2.5 py-1 text-xs text-right tabular-nums" />
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function openGroupStandbyModal(cardId) {
       const card = state.billingCards.find(c => c.id === cardId);
-      const item = card?.items.find(i => i.id === itemId);
-      if (!card || !item || !state.accounts.length) {
+      if (!card || !state.accounts.length) {
         showToast('Add a bank card first to set Payment Standby.', 'error');
         return;
       }
-      const rem = getItemRemaining(item);
-      const defaultAmt = item.standby?.active && !item.standby.consumed ? item.standby.amount : rem;
-      const defaultAcc = item.standby?.active && !item.standby.consumed ? item.standby.accountId : state.accounts[0].id;
+      const rem = (card.items || []).reduce((s, x) => s + getItemRemaining(x), 0);
+      const defaultAmt = card.standby?.active && !card.standby.consumed ? card.standby.amount : rem;
+      const defaultAcc = card.standby?.active && !card.standby.consumed ? card.standby.accountId : state.accounts[0].id;
 
       openModal(`
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-lg font-bold">Payment Standby</h3>
+          <h3 class="text-lg font-bold">Group Payment Standby — ${escapeHtml(card.bank)}</h3>
           <button type="button" id="modal-close">✕</button>
         </div>
-        <p class="text-xs text-[#766B5D] mb-3">Reserve money for <strong>${escapeHtml(item.name)}</strong> (Due ${escapeHtml(formatShortDate(item.date || card.date))}). Deducts from spendable balance right away.</p>
         <div class="space-y-3">
-          <div>
-            <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Bank / Wallet</label>
-            <select id="st-account" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">
-              ${state.accounts.map(a => `<option value="${escapeHtml(a.id)}" ${a.id === defaultAcc ? 'selected' : ''}>${escapeHtml(a.name)} (Bal: ${escapeHtml(formatPeso(a.balance))})</option>`).join('')}
-            </select>
-          </div>
-          <div>
-            <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Standby Amount (₱)</label>
-            <input id="st-amount" type="number" step="0.01" min="0.01" value="${defaultAmt.toFixed(2)}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
-          </div>
-          <button type="button" id="st-confirm" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Reserve Standby</button>
+          <select id="gst-account" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">
+            ${state.accounts.map(a => `<option value="${escapeHtml(a.id)}" ${a.id === defaultAcc ? 'selected' : ''}>${escapeHtml(a.name)} (Bal: ${escapeHtml(formatPeso(a.balance))})</option>`).join('')}
+          </select>
+          <input id="gst-amount" type="number" step="0.01" min="0.01" value="${defaultAmt.toFixed(2)}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <button type="button" id="gst-confirm" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Reserve Standby</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
-      $('st-confirm')?.addEventListener('click', () => {
-        const accId = $('st-account')?.value || '';
-        const amt = Number($('st-amount')?.value || 0);
-        const res = setBillStandby(cardId, itemId, accId, amt);
+      $('gst-confirm')?.addEventListener('click', () => {
+        const res = setGroupStandby(cardId, $('gst-account')?.value || '', Number($('gst-amount')?.value || 0));
         if (!res.ok) { showToast(res.message, 'error'); return; }
         saveState(); closeModal(); renderApp(); showToast(res.message, 'success');
       });
@@ -2197,14 +2305,13 @@
                 <div>
                   <div class="text-sm font-bold text-[#2E2A26]">${escapeHtml(r.name)}</div>
                   <div class="text-[11px] text-[#766B5D]">${escapeHtml(r.person)} • ${escapeHtml(r.bank)} • Due ${escapeHtml(formatShortDate(r.dueDate))}</div>
-                  ${r.note ? `<div class="text-[11px] text-[#5A5045] italic">${escapeHtml(r.note)}</div>` : ''}
                 </div>
                 <div class="text-sm font-extrabold tabular-nums text-[#92400E]">${escapeHtml(formatPeso(r.amount))}</div>
               </div>
               <div class="flex flex-wrap gap-1.5">
-                <button type="button" data-sb-release="${escapeHtml(r.cardId)}::${escapeHtml(r.itemId)}" class="rounded-xl border border-[#E8DFD1] bg-[#FAF6F0] px-3 py-1 text-[11px] font-semibold">Release Standby</button>
-                <button type="button" data-sb-paid="${escapeHtml(r.cardId)}::${escapeHtml(r.itemId)}" class="rounded-xl bg-[#5D7A64] px-3 py-1 text-[11px] font-semibold text-white">Mark Paid</button>
-                <button type="button" data-sb-jump="${escapeHtml(r.cardId)}::${escapeHtml(r.itemId)}" class="rounded-xl border border-[#E8DFD1] bg-white px-3 py-1 text-[11px] font-semibold">Jump to Bill</button>
+                <button type="button" data-sb-release="${escapeHtml(r.kind)}::${escapeHtml(r.cardId)}::${escapeHtml(r.itemId || '')}" class="rounded-xl border border-[#E8DFD1] bg-[#FAF6F0] px-3 py-1 text-[11px] font-semibold">Release Standby</button>
+                <button type="button" data-sb-paid="${escapeHtml(r.kind)}::${escapeHtml(r.cardId)}::${escapeHtml(r.itemId || '')}" class="rounded-xl bg-[#5D7A64] px-3 py-1 text-[11px] font-semibold text-white">Mark Paid</button>
+                <button type="button" data-sb-jump="${escapeHtml(r.cardId)}::${escapeHtml(r.itemId || '')}" class="rounded-xl border border-[#E8DFD1] bg-white px-3 py-1 text-[11px] font-semibold">Jump to Bill</button>
               </div>
             </div>
           `).join('')
@@ -2224,15 +2331,17 @@
       $('modal-close')?.addEventListener('click', closeModal);
       document.querySelectorAll('[data-sb-release]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const [cid, iid] = (btn.getAttribute('data-sb-release') || '').split('::');
-          releaseBillStandby(cid, iid);
+          const [kind, cid, iid] = (btn.getAttribute('data-sb-release') || '').split('::');
+          if (kind === 'group') releaseGroupStandby(cid);
+          else releaseBillStandby(cid, iid);
           saveState(); renderApp(); openAccountStandbyBreakdownModal(accountId);
         });
       });
       document.querySelectorAll('[data-sb-paid]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const [cid, iid] = (btn.getAttribute('data-sb-paid') || '').split('::');
-          markBillItemPaidAndConsumeStandby(cid, iid);
+          const [kind, cid, iid] = (btn.getAttribute('data-sb-paid') || '').split('::');
+          if (kind === 'group') payGroupCardAsWhole(cid);
+          else markBillItemPaidAndConsumeStandby(cid, iid);
           saveState(); renderApp(); openAccountStandbyBreakdownModal(accountId);
         });
       });
@@ -2242,7 +2351,8 @@
           state.expandedCards[cid] = true;
           saveState(); closeModal(); renderApp();
           setTimeout(() => {
-            document.getElementById(`bill-item-${iid}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const target = iid ? document.getElementById(`bill-item-${iid}`) : null;
+            target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
           }, 80);
         });
       });
@@ -2265,7 +2375,7 @@
         <div class="flex items-center justify-between mb-3"><h3 class="text-lg font-bold">Formula Builder</h3><button type="button" id="modal-close">✕</button></div>
         <div class="space-y-2 mb-4">${rows}</div>
         <label class="flex items-center justify-between rounded-2xl border border-[#E8DFD1] bg-[#FAF6F0] px-3.5 py-2.5 mb-4 text-xs font-semibold">
-          <span>Subtract Sem's Unpaid Bills</span>
+          <span>Subtract Sem's Unpaid Bills (assigned share)</span>
           <input id="formula-subtract-bills" type="checkbox" ${state.formula.subtractUnpaidSemBills ? 'checked' : ''} class="h-4 w-4 accent-[#5D7A64]" />
         </label>
         <button type="button" id="formula-done" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Done</button>
@@ -2317,22 +2427,54 @@
         ${mode === 'minus' ? `<p class="text-[11px] text-[#766B5D] mb-2">Spendable balance: <strong>${escapeHtml(formatPeso(spendable))}</strong></p>` : ''}
         <div class="space-y-3">
           <input id="tx-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <select id="tx-share-mode" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">
+            <option value="personal">Personal (Sem)</option>
+            <option value="shared">Shared (Assign shares)</option>
+          </select>
+          <div id="tx-split-wrap"></div>
           <input id="tx-label" type="text" placeholder="Label (optional)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
           <input id="tx-date" type="date" value="${todayISO()}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
           <button type="button" id="tx-confirm" class="w-full rounded-2xl ${mode === 'add' ? 'bg-[#5D7A64]' : 'bg-[#B55D4C]'} py-2.5 text-sm font-semibold text-white">Confirm</button>
         </div>
       `);
+      const refreshSplit = () => {
+        const amt = Number($('tx-amount')?.value || 0);
+        const m = $('tx-share-mode')?.value || 'personal';
+        const wrap = $('tx-split-wrap');
+        if (!wrap) return;
+        wrap.innerHTML = renderSharedSplitEditorHtml(state.people, amt, m, null);
+        $('btn-split-equal')?.addEventListener('click', () => {
+          const eq = buildEqualSplits(Number($('tx-amount')?.value || 0), state.people);
+          document.querySelectorAll('[data-split-person]').forEach(inp => {
+            inp.value = (eq[inp.getAttribute('data-split-person')] || 0).toFixed(2);
+          });
+        });
+      };
       $('modal-close')?.addEventListener('click', closeModal);
+      $('tx-share-mode')?.addEventListener('change', refreshSplit);
+      $('tx-amount')?.addEventListener('input', refreshSplit);
+
       $('tx-confirm')?.addEventListener('click', () => {
         const amt = Number($('tx-amount')?.value || 0);
         if (!Number.isFinite(amt) || amt <= 0) return;
         const dt = $('tx-date')?.value || todayISO();
         const label = ($('tx-label')?.value || '').trim() || (mode === 'add' ? 'Deposit' : 'Expense');
+        const shareMode = $('tx-share-mode')?.value || 'personal';
+        let recordedAmt = amt;
+        if (mode === 'minus' && shareMode === 'shared') {
+          let semShare = 0;
+          document.querySelectorAll('[data-split-person]').forEach(inp => {
+            const p = inp.getAttribute('data-split-person');
+            const v = Math.max(0, Number(inp.value) || 0);
+            if (isSemPerson(p)) semShare += v;
+          });
+          recordedAmt = semShare;
+        }
         acc.balance = mode === 'add' ? acc.balance + amt : acc.balance - amt;
         acc.updatedAt = new Date().toISOString();
-        if (mode === 'minus') {
+        if (mode === 'minus' && recordedAmt > 0) {
           state.spendLogs.unshift({
-            id: uid('sp'), amount: amt, date: dt, person: 'Sem', label,
+            id: uid('sp'), amount: recordedAmt, date: dt, person: 'Sem', label,
             paymentType: acc.isCash ? 'cash' : 'bank', bankId: acc.id, bankName: acc.name,
             cashSourceMode: acc.isCash ? 'cash_auto' : 'bank', cashFundedFromBank: ''
           });
@@ -2399,6 +2541,11 @@
         <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">Log Spend</h3><button type="button" id="modal-close">✕</button></div>
         <div class="space-y-3">
           <input id="sp-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <select id="sp-share-mode" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">
+            <option value="personal">Personal (Sem)</option>
+            <option value="shared">Shared (Assign shares)</option>
+          </select>
+          <div id="sp-split-wrap"></div>
           <input id="sp-label" type="text" placeholder="What did you spend on?" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
           <input id="sp-date" type="date" value="${todayISO()}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
           <select id="sp-type" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">
@@ -2411,17 +2558,45 @@
           <button type="button" id="sp-confirm" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Save Spend</button>
         </div>
       `);
+      const refreshSplit = () => {
+        const amt = Number($('sp-amount')?.value || 0);
+        const m = $('sp-share-mode')?.value || 'personal';
+        const wrap = $('sp-split-wrap');
+        if (!wrap) return;
+        wrap.innerHTML = renderSharedSplitEditorHtml(state.people, amt, m, null);
+        $('btn-split-equal')?.addEventListener('click', () => {
+          const eq = buildEqualSplits(Number($('sp-amount')?.value || 0), state.people);
+          document.querySelectorAll('[data-split-person]').forEach(inp => {
+            inp.value = (eq[inp.getAttribute('data-split-person')] || 0).toFixed(2);
+          });
+        });
+      };
       $('modal-close')?.addEventListener('click', closeModal);
+      $('sp-share-mode')?.addEventListener('change', refreshSplit);
+      $('sp-amount')?.addEventListener('input', refreshSplit);
+
       $('sp-confirm')?.addEventListener('click', () => {
         const amt = Number($('sp-amount')?.value || 0);
         if (!Number.isFinite(amt) || amt <= 0) return;
+        let recordedAmt = amt;
+        if (($('sp-share-mode')?.value || 'personal') === 'shared') {
+          let semShare = 0;
+          document.querySelectorAll('[data-split-person]').forEach(inp => {
+            const p = inp.getAttribute('data-split-person');
+            const v = Math.max(0, Number(inp.value) || 0);
+            if (isSemPerson(p)) semShare += v;
+          });
+          recordedAmt = semShare;
+        }
         const mode = $('sp-type')?.value || 'bank';
         const bankName = $('sp-bank')?.value || 'Bank';
-        state.spendLogs.unshift({
-          id: uid('sp'), amount: amt, date: $('sp-date')?.value || todayISO(), person: 'Sem',
-          label: ($('sp-label')?.value || 'Expense').trim(), paymentType: mode === 'bank' ? 'bank' : 'cash',
-          bankId: '', bankName, cashSourceMode: mode, cashFundedFromBank: mode === 'cash_specific' ? bankName : ''
-        });
+        if (recordedAmt > 0) {
+          state.spendLogs.unshift({
+            id: uid('sp'), amount: recordedAmt, date: $('sp-date')?.value || todayISO(), person: 'Sem',
+            label: ($('sp-label')?.value || 'Expense').trim(), paymentType: mode === 'bank' ? 'bank' : 'cash',
+            bankId: '', bankName, cashSourceMode: mode, cashFundedFromBank: mode === 'cash_specific' ? bankName : ''
+          });
+        }
         saveState(); closeModal(); renderApp();
       });
     }
@@ -2467,9 +2642,9 @@
     function openBillingCardModal(cardId) {
       const existing = cardId ? state.billingCards.find(c => c.id === cardId) : null;
       openModal(`
-        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">${existing ? 'Edit Billing Card' : 'New Billing Card'}</h3><button type="button" id="modal-close">✕</button></div>
+        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">${existing ? 'Edit Group Bill' : 'New Group Bill'}</h3><button type="button" id="modal-close">✕</button></div>
         <div class="space-y-3">
-          <input id="bc-bank" type="text" value="${escapeHtml(existing?.bank || 'BDO')}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="bc-bank" type="text" value="${escapeHtml(existing?.bank || 'BDO')}" placeholder="e.g. BDO, SPayLater" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
           <input id="bc-date" type="date" value="${escapeHtml(existing?.date || todayISO())}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
           <button type="button" id="bc-save" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Save</button>
         </div>
@@ -2480,7 +2655,11 @@
         const date = $('bc-date')?.value || todayISO();
         localStorage.removeItem(RESET_FLAG_KEY);
         if (existing) { existing.bank = bank; existing.date = date; }
-        else { const id = uid('card'); state.billingCards.unshift({ id, bank, date, items: [] }); state.expandedCards[id] = true; }
+        else {
+          const id = uid('card');
+          state.billingCards.unshift({ id, bank, date, standby: { active: false, accountId: '', amount: 0, consumed: false }, items: [] });
+          state.expandedCards[id] = true;
+        }
         saveState(); closeModal(); renderApp();
       });
     }
@@ -2489,52 +2668,66 @@
       const card = state.billingCards.find(c => c.id === cardId);
       if (!card) return;
       openModal(`
-        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">Add Item</h3><button type="button" id="modal-close">✕</button></div>
+        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">Add Item to ${escapeHtml(card.bank)}</h3><button type="button" id="modal-close">✕</button></div>
         <div class="space-y-3">
+          <select id="it-mode" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">
+            <option value="personal">Personal (Single Person)</option>
+            <option value="shared">Shared (Split between people)</option>
+          </select>
           <select id="it-person" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">${state.people.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('')}</select>
           <input id="it-name" type="text" placeholder="Item name" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
-          <input id="it-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="it-amount" type="number" step="0.01" min="0.01" placeholder="Total Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <div id="it-split-wrap"></div>
           <input id="it-date" type="date" value="${escapeHtml(card.date || todayISO())}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
           <input id="it-note" type="text" placeholder="Note (optional)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
           <button type="button" id="it-save" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Add</button>
         </div>
       `);
+      const refreshSplit = () => {
+        const mode = $('it-mode')?.value || 'personal';
+        const amt = Number($('it-amount')?.value || 0);
+        const personSelect = $('it-person');
+        if (personSelect) personSelect.classList.toggle('hidden', mode === 'shared');
+        const wrap = $('it-split-wrap');
+        if (!wrap) return;
+        wrap.innerHTML = renderSharedSplitEditorHtml(state.people, amt, mode, null);
+        $('btn-split-equal')?.addEventListener('click', () => {
+          const eq = buildEqualSplits(Number($('it-amount')?.value || 0), state.people);
+          document.querySelectorAll('[data-split-person]').forEach(inp => {
+            inp.value = (eq[inp.getAttribute('data-split-person')] || 0).toFixed(2);
+          });
+        });
+      };
       $('modal-close')?.addEventListener('click', closeModal);
+      $('it-mode')?.addEventListener('change', refreshSplit);
+      $('it-amount')?.addEventListener('input', refreshSplit);
+
       $('it-save')?.addEventListener('click', () => {
+        const mode = $('it-mode')?.value || 'personal';
         const person = $('it-person')?.value || 'Sem';
         const name = ($('it-name')?.value || '').trim();
         const amount = Number($('it-amount')?.value || 0);
         const date = $('it-date')?.value || card.date || todayISO();
         const note = ($('it-note')?.value || '').trim();
         if (!name || !Number.isFinite(amount) || amount <= 0) return;
-        card.items.push({
-          id: uid('it'), person, name, amount, paidAmount: 0, date, note,
-          standby: { active: false, accountId: '', amount: 0, consumed: false }
-        });
-        saveState(); closeModal(); renderApp();
-      });
-    }
 
-    function openPartialPaymentModal(cardId, itemId) {
-      const card = state.billingCards.find(c => c.id === cardId);
-      const item = card?.items.find(i => i.id === itemId);
-      if (!item) return;
-      const rem = getItemRemaining(item);
-      openModal(`
-        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">Partial Payment</h3><button type="button" id="modal-close">✕</button></div>
-        <p class="text-xs text-[#766B5D] mb-3">Remaining: <strong>${escapeHtml(formatPeso(rem))}</strong></p>
-        <input id="partial-amt" type="number" step="0.01" min="0.01" max="${rem}" value="${rem.toFixed(2)}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm mb-3" />
-        <button type="button" id="partial-confirm" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Record</button>
-      `);
-      $('modal-close')?.addEventListener('click', closeModal);
-      $('partial-confirm')?.addEventListener('click', () => {
-        const addPaid = Number($('partial-amt')?.value || 0);
-        if (!Number.isFinite(addPaid) || addPaid <= 0) return;
-        item.paidAmount = Math.min(item.amount, getItemPaidAmount(item) + addPaid);
-        if (isItemFullyPaid(item) && item.standby?.active && !item.standby.consumed) {
-          item.standby.consumed = true;
-          item.standby.active = false;
+        let shared = false;
+        let splits = { [person]: amount };
+        if (mode === 'shared') {
+          shared = true;
+          splits = {};
+          document.querySelectorAll('[data-split-person]').forEach(inp => {
+            const p = inp.getAttribute('data-split-person');
+            const v = Math.max(0, Number(inp.value) || 0);
+            if (p && v > 0) splits[p] = v;
+          });
+          if (!Object.keys(splits).length) splits = buildEqualSplits(amount, state.people);
         }
+
+        card.items.push({
+          id: uid('it'), person: shared ? 'Shared' : person, name, amount, paidAmount: 0, date, note,
+          shared, splits, standby: { active: false, accountId: '', amount: 0, consumed: false }
+        });
         saveState(); closeModal(); renderApp();
       });
     }
