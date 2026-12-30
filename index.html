@@ -88,9 +88,10 @@
      * Semzee Budget — Complete Single-File Personal & Shared Budget Tracker
      * Stores all data locally in localStorage so it works free on GitHub Pages + iPhone Safari.
      */
-    const STORAGE_KEY = 'semzee_budget_v6_state';
-    const RESET_FLAG_KEY = 'semzee_budget_v6_reset_flag';
+    const STORAGE_KEY = 'semzee_budget_v7_state';
+    const RESET_FLAG_KEY = 'semzee_budget_v7_reset_flag';
     const LEGACY_KEYS = [
+      'semzee_budget_v6_state',
       'semzee_budget_v5_state',
       'sems_budget_v4_state',
       'sems_budget_v3_state',
@@ -160,15 +161,6 @@
       return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     }
 
-    function formatMonthYear(isoDate) {
-      if (!isoDate) return 'Other Dates';
-      const parts = String(isoDate).split('-');
-      if (parts.length !== 3) return 'Other Dates';
-      const dt = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-      if (Number.isNaN(dt.getTime())) return 'Other Dates';
-      return dt.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    }
-
     function getCutoffKey(isoDate) {
       if (!isoDate) return 'all';
       const day = Number(String(isoDate).split('-')[2] || 1);
@@ -177,6 +169,56 @@
 
     function getCutoffLabel(isoDate) {
       return getCutoffKey(isoDate) === '1-15' ? '1–15 Cut-off' : '16–End Cut-off';
+    }
+
+    // Converts YYYY-MM-DD into a numeric timestamp for nearest-due sorting
+    function parseDueTimestamp(isoDate) {
+      if (!isoDate) return null;
+      const parts = String(isoDate).trim().split('-');
+      if (parts.length !== 3) return null;
+      const y = Number(parts[0]);
+      const m = Number(parts[1]);
+      const d = Number(parts[2]);
+      if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return null;
+      const dt = new Date(y, m - 1, d);
+      if (Number.isNaN(dt.getTime())) return null;
+      return dt.getTime();
+    }
+
+    // Orders billing cards so overdue and nearest upcoming due dates come first; invalid/missing dates go last
+    function getSortedBillingCards(cards) {
+      const todayTs = parseDueTimestamp(todayISO()) ?? Date.now();
+      return [...(cards || [])].sort((a, b) => {
+        const aTs = parseDueTimestamp(a?.date);
+        const bTs = parseDueTimestamp(b?.date);
+        if (aTs === null && bTs === null) return String(a?.bank || '').localeCompare(String(b?.bank || ''));
+        if (aTs === null) return 1;
+        if (bTs === null) return -1;
+
+        const aOverdue = aTs < todayTs;
+        const bOverdue = bTs < todayTs;
+        if (aOverdue !== bOverdue) return aOverdue ? -1 : 1;
+
+        if (aTs !== bTs) return aTs - bTs;
+        return String(a?.bank || '').localeCompare(String(b?.bank || ''));
+      });
+    }
+
+    function getDueUrgencyBadge(isoDate) {
+      const dueTs = parseDueTimestamp(isoDate);
+      const todayTs = parseDueTimestamp(todayISO());
+      if (dueTs === null || todayTs === null) return '';
+      const diffDays = Math.round((dueTs - todayTs) / 86400000);
+      if (diffDays < 0) {
+        return `<span class="ml-1.5 rounded-full bg-[#FDF0ED] px-2 py-0.5 text-[10px] font-bold text-[#B55D4C]">Overdue ${Math.abs(diffDays)}d</span>`;
+      }
+      if (diffDays === 0) {
+        return `<span class="ml-1.5 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]">Due Today</span>`;
+      }
+      if (diffDays <= 5) {
+        return `<span class="ml-1.5 rounded-full bg-[#FFF4E5] px-2 py-0.5 text-[10px] font-bold text-[#9A5B13]">In ${diffDays}d</span>`;
+      }
+      return '';
     }
 
     function uid(prefix = 'id') {
@@ -203,7 +245,19 @@
       }, 2600);
     }
 
-    function copyTextFallback(text, label = 'Copied to clipboard.') {
+    function copyTextToClipboard(text, label = 'Copied!') {
+      const value = String(text ?? '');
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        navigator.clipboard.writeText(value).then(
+          () => showToast(label, 'success'),
+          () => copyTextFallback(value, label)
+        );
+      } else {
+        copyTextFallback(value, label);
+      }
+    }
+
+    function copyTextFallback(text, label = 'Copied!') {
       try {
         const ta = document.createElement('textarea');
         ta.value = text;
@@ -260,11 +314,11 @@
       const matches = [];
       const regex = /(?:₱|php|p\s*)?\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)/gi;
       let m;
-      while ((m = regex.exec(String(text || ''))) !== null) {
+      const src = String(text || '');
+      while ((m = regex.exec(src)) !== null) {
         const raw = m[1].replace(/,/g, '');
         const val = Number(raw);
-        // Skip standalone 4-digit years like 2026/2027 if preceded by a month name
-        const prefixSlice = String(text).slice(Math.max(0, m.index - 12), m.index);
+        const prefixSlice = src.slice(Math.max(0, m.index - 12), m.index);
         const isYear = /^(?:19|20)\d{2}$/.test(raw) && /(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2},?\s*$/i.test(prefixSlice);
         if (Number.isFinite(val) && val > 0 && !isYear) {
           matches.push(val);
@@ -350,8 +404,8 @@
           snoozedReminders: {}
         },
         accounts: [],
-        withdrawals: [], // { id, fromBankId, fromBankName, toCashId, amount, date, note }
-        spendLogs: [], // { id, amount, date, person, label, paymentType: 'bank'|'cash', bankId, bankName, cashSourceMode, cashFundedFromBank }
+        withdrawals: [],
+        spendLogs: [],
         formula: {
           signs: {},
           subtractUnpaidSemBills: true,
@@ -385,7 +439,7 @@
           bankCardsNotes: [
             { id: 'bn_1', title: 'EastWest Bank', details: 'Acct: 2000-XXXX-1234 • Sem (Payroll)' },
             { id: 'bn_2', title: 'BDO Bank', details: 'Acct: 00XX-XXXX-8891 • Sem (VA)' },
-            { id: 'bn_3', title: 'Maya Savings', details: 'Mobile: 09XX-XXX-XXXX • Savings' }
+            { id: 'bn_3', title: 'MariBank', details: 'Acct: 90XX-XXXX-4410 • Savings / Bills' }
           ],
           cashNotes: [
             {
@@ -407,109 +461,45 @@
           snoozedReminders: {}
         },
         accounts: [
-          {
-            id: 'acc_eastwest',
-            name: 'EastWest Bank',
-            role: 'Payroll / Spending',
-            isCash: false,
-            balance: 18500,
-            updatedAt: nowIso
-          },
-          {
-            id: 'acc_bdo',
-            name: 'BDO Bank',
-            role: 'VA Job Salary',
-            isCash: false,
-            balance: 12000,
-            updatedAt: nowIso
-          },
-          {
-            id: 'acc_cash',
-            name: 'Cash Wallet',
-            role: 'Physical Cash',
-            isCash: true,
-            balance: 1450,
-            updatedAt: nowIso
-          },
-          {
-            id: 'acc_maya',
-            name: 'Maya Savings',
-            role: 'Savings',
-            isCash: false,
-            balance: 9500,
-            updatedAt: nowIso
-          }
+          { id: 'acc_eastwest', name: 'EastWest Bank', role: 'Payroll / Spending', isCash: false, balance: 18500, updatedAt: nowIso },
+          { id: 'acc_bdo', name: 'BDO Bank', role: 'VA Job Salary', isCash: false, balance: 12000, updatedAt: nowIso },
+          { id: 'acc_cash', name: 'Cash Wallet', role: 'Physical Cash', isCash: true, balance: 1450, updatedAt: nowIso },
+          { id: 'acc_maribank', name: 'MariBank', role: 'Savings', isCash: false, balance: 9500, updatedAt: nowIso }
         ],
         withdrawals: [
-          {
-            id: 'wd_1',
-            fromBankId: 'acc_eastwest',
-            fromBankName: 'EastWest Bank',
-            toCashId: 'acc_cash',
-            amount: 2000,
-            date: offsetISO(-3),
-            note: 'ATM withdrawal for errands'
-          }
+          { id: 'wd_1', fromBankId: 'acc_eastwest', fromBankName: 'EastWest Bank', toCashId: 'acc_cash', amount: 2000, date: offsetISO(-3), note: 'ATM withdrawal for errands' }
         ],
         spendLogs: [
-          {
-            id: 'sp_1',
-            amount: 550,
-            date: offsetISO(-2),
-            person: 'Sem',
-            label: 'Coffee & snacks',
-            paymentType: 'cash',
-            bankId: 'acc_cash',
-            bankName: 'Cash Wallet',
-            cashSourceMode: 'cash_auto',
-            cashFundedFromBank: ''
-          },
-          {
-            id: 'sp_2',
-            amount: 820,
-            date: offsetISO(-1),
-            person: 'Sem',
-            label: 'Groceries',
-            paymentType: 'bank',
-            bankId: 'acc_bdo',
-            bankName: 'BDO Bank',
-            cashSourceMode: 'bank',
-            cashFundedFromBank: ''
-          }
+          { id: 'sp_1', amount: 550, date: offsetISO(-2), person: 'Sem', label: 'Coffee & snacks', paymentType: 'cash', bankId: 'acc_cash', bankName: 'Cash Wallet', cashSourceMode: 'cash_auto', cashFundedFromBank: '' },
+          { id: 'sp_2', amount: 820, date: offsetISO(-1), person: 'Sem', label: 'Groceries', paymentType: 'bank', bankId: 'acc_bdo', bankName: 'BDO Bank', cashSourceMode: 'bank', cashFundedFromBank: '' }
         ],
         formula: {
-          signs: {
-            acc_eastwest: '+',
-            acc_bdo: '+',
-            acc_cash: '+',
-            acc_maya: 'off'
-          },
+          signs: { acc_eastwest: '+', acc_bdo: '+', acc_cash: '+', acc_maribank: 'off' },
           subtractUnpaidSemBills: true,
           presets: []
         },
         rawBillingDraft: 'sem-cardboard-200\nedsel-shoes-300\nsem-paper book-400\nnic-keyboard caps-500',
-        rawBillingBank: 'UnionBank',
+        rawBillingBank: 'BDO',
         rawBillingDate: '2027-01-12',
         billingCards: [
           {
-            id: 'card_dec_bdo',
+            id: 'card_bdo_jan12',
             bank: 'BDO',
-            date: '2026-12-30',
+            date: '2027-01-12',
             items: [
-              { id: 'it_1', person: 'Sem', name: 'Dog food', amount: 100, paidAmount: 0, date: '2026-12-30' },
-              { id: 'it_2', person: 'Sem', name: 'Cat litter', amount: 200, paidAmount: 0, date: '2026-12-30' },
-              { id: 'it_3', person: 'Nic', name: 'bag', amount: 100, paidAmount: 0, date: '2026-12-30' },
-              { id: 'it_4', person: 'Nic', name: 'shoes', amount: 100, paidAmount: 0, date: '2026-12-30' },
-              { id: 'it_5', person: 'Edsel', name: 'Installment', amount: 500, paidAmount: 200, date: '2026-12-30' }
+              { id: 'it_1', person: 'Nic', name: 'Bag', amount: 100, paidAmount: 0, date: '2027-01-12' },
+              { id: 'it_2', person: 'Nic', name: 'Shoes', amount: 250, paidAmount: 0, date: '2027-01-12' },
+              { id: 'it_3', person: 'Sem', name: 'Dog food', amount: 300, paidAmount: 0, date: '2027-01-12' }
             ]
           },
           {
-            id: 'card_jan_maya',
-            bank: 'Maya',
-            date: '2027-01-10',
+            id: 'card_maribank_jan15',
+            bank: 'MariBank',
+            date: '2027-01-15',
             items: [
-              { id: 'it_7', person: 'Sem', name: 'Fiber internet share', amount: 650, paidAmount: 0, date: '2027-01-10' },
-              { id: 'it_8', person: 'Nic', name: 'Spotify split', amount: 90, paidAmount: 90, date: '2027-01-10' }
+              { id: 'it_4', person: 'Nic', name: 'Case', amount: 150, paidAmount: 0, date: '2027-01-15' },
+              { id: 'it_5', person: 'Nic', name: 'Cable', amount: 120, paidAmount: 120, date: '2027-01-15' },
+              { id: 'it_6', person: 'Edsel', name: 'Installment', amount: 500, paidAmount: 200, date: '2027-01-15' }
             ]
           }
         ]
@@ -723,30 +713,22 @@
       let total = 0;
       let paid = 0;
       let remaining = 0;
-      const entries = [];
-
       state.billingCards.forEach(card => {
         (card.items || []).forEach(item => {
           if (String(item.person || '').toLowerCase() !== 'sem') return;
           const dt = item.date || card.date;
           if (!matchesCutoff(dt)) return;
-          const amt = Number(item.amount) || 0;
-          const pAmt = getItemPaidAmount(item);
-          const rem = getItemRemaining(item);
-          total += amt;
-          paid += pAmt;
-          remaining += rem;
-          entries.push({ card, item, date: dt, amount: amt, paidAmount: pAmt, remaining: rem });
+          total += Number(item.amount) || 0;
+          paid += getItemPaidAmount(item);
+          remaining += getItemRemaining(item);
         });
       });
-
-      return { total, paid, remaining, entries };
+      return { total, paid, remaining };
     }
 
     function computeFormulaBalance(semRemaining) {
       let total = 0;
       const terms = [];
-
       state.accounts.forEach(acc => {
         const sign = state.formula.signs[acc.id] || 'off';
         if (sign === '+') {
@@ -757,11 +739,9 @@
           terms.push({ sign: '-', acc });
         }
       });
-
       if (state.formula.subtractUnpaidSemBills) {
         total -= semRemaining;
       }
-
       return { total, terms };
     }
 
@@ -779,22 +759,13 @@
     }
 
     function resolveCashFundingSource(log) {
-      if (log.paymentType !== 'cash') {
-        return log.bankName || 'Bank / E-Wallet';
-      }
-      if (log.cashSourceMode === 'cash_specific' && log.cashFundedFromBank) {
-        return `Cash (from ${log.cashFundedFromBank})`;
-      }
-      if (log.cashSourceMode === 'cash_opening') {
-        return 'Cash (Opening / Wallet)';
-      }
-      // Auto-match most recent withdrawal on or before the spend date
+      if (log.paymentType !== 'cash') return log.bankName || 'Bank / E-Wallet';
+      if (log.cashSourceMode === 'cash_specific' && log.cashFundedFromBank) return `Cash (from ${log.cashFundedFromBank})`;
+      if (log.cashSourceMode === 'cash_opening') return 'Cash (Opening / Wallet)';
       const candidates = (state.withdrawals || [])
         .filter(w => !log.date || !w.date || w.date <= log.date)
         .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-      if (candidates.length > 0) {
-        return `Cash (from ${candidates[0].fromBankName})`;
-      }
+      if (candidates.length > 0) return `Cash (from ${candidates[0].fromBankName})`;
       return 'Cash (Unmatched)';
     }
 
@@ -831,43 +802,24 @@
         bySource[src] = (bySource[src] || 0) + amt;
       });
 
-      return {
-        daysCount,
-        totalSpent,
-        dailyAvg: totalSpent / daysCount,
-        bankSpent,
-        cashSpent,
-        bySource
-      };
+      return { daysCount, totalSpent, dailyAvg: totalSpent / daysCount, bankSpent, cashSpent, bySource };
     }
 
     function parseRawBilling(text, fallbackDate) {
-      const lines = String(text || '')
-        .split(/\r?\n/)
-        .map(l => l.trim())
-        .filter(Boolean);
-
+      const lines = String(text || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
       const parsed = [];
-      const errors = [];
-
-      lines.forEach((line, idx) => {
+      lines.forEach(line => {
         const match = line.match(/^([^-\n]+?)\s*-\s*(.+?)\s*-\s*[₱P]?\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)$/i);
-        if (!match) {
-          errors.push(`Line ${idx + 1}: "${line}" (use name-item-price)`);
-          return;
-        }
+        if (!match) return;
         const rawPerson = match[1].trim();
         const person = rawPerson.charAt(0).toUpperCase() + rawPerson.slice(1);
         const name = match[2].trim();
         const amount = Number(match[3].replace(/,/g, ''));
-        if (!Number.isFinite(amount) || amount <= 0) {
-          errors.push(`Line ${idx + 1}: invalid price in "${line}"`);
-          return;
+        if (Number.isFinite(amount) && amount > 0) {
+          parsed.push({ person, name, amount, date: fallbackDate });
         }
-        parsed.push({ person, name, amount, date: fallbackDate });
       });
-
-      return { parsed, errors };
+      return { parsed };
     }
 
     function ensurePersonExists(name) {
@@ -880,69 +832,73 @@
       return formatted;
     }
 
+    /**
+     * Builds the clean per-person billing report sorted nearest-due-date first:
+     *
+     * BANK / Due: Jan 12, 2026
+     *
+     * Item - price
+     * Item - price
+     *
+     * Total: ₱X,XXX.XX
+     *
+     * _____________________________
+     */
     function buildPersonReport(personName, bankFilter = 'all', cutoffFilter = 'all') {
-      const rows = [];
-      let total = 0;
-      let paid = 0;
-      let remaining = 0;
+      const sortedCards = getSortedBillingCards(state.billingCards);
+      const blocks = [];
+      let grandTotal = 0;
+      let grandPaid = 0;
+      let grandRemaining = 0;
 
-      state.billingCards.forEach(card => {
+      sortedCards.forEach(card => {
         if (bankFilter !== 'all' && card.bank !== bankFilter) return;
 
-        (card.items || []).forEach(item => {
-          if (String(item.person || '').toLowerCase() !== String(personName || '').toLowerCase()) return;
+        const matchingItems = (card.items || []).filter(item => {
+          if (String(item.person || '').toLowerCase() !== String(personName || '').toLowerCase()) return false;
           const dt = item.date || card.date;
-          if (cutoffFilter !== 'all' && getCutoffKey(dt) !== cutoffFilter) return;
-          const amt = Number(item.amount) || 0;
-          const pAmt = getItemPaidAmount(item);
-          const rem = getItemRemaining(item);
-          total += amt;
-          paid += pAmt;
-          remaining += rem;
-          rows.push({
-            bank: card.bank,
-            date: dt,
-            name: item.name,
-            amount: amt,
-            paidAmount: pAmt,
-            remaining: rem,
-            status: isItemFullyPaid(item) ? 'PAID' : pAmt > 0 ? 'PARTIAL' : 'UNPAID'
-          });
+          if (cutoffFilter !== 'all' && getCutoffKey(dt) !== cutoffFilter) return false;
+          return true;
         });
+
+        if (!matchingItems.length) return;
+
+        let blockTotal = 0;
+        matchingItems.forEach(item => {
+          const amt = Number(item.amount) || 0;
+          blockTotal += amt;
+          grandTotal += amt;
+          grandPaid += getItemPaidAmount(item);
+          grandRemaining += getItemRemaining(item);
+        });
+
+        const dueLabel = card.date ? formatShortDate(card.date) : 'No date';
+        const itemLines = matchingItems.map(item => `${item.name} - ${formatPeso(item.amount)}`);
+
+        const blockText = [
+          `${card.bank} / Due: ${dueLabel}`,
+          '',
+          ...itemLines,
+          '',
+          `Total: ${formatPeso(blockTotal)}`,
+          '',
+          '_____________________________'
+        ].join('\n');
+
+        blocks.push(blockText);
       });
 
-      const cutoffLabel = cutoffFilter === '1-15' ? '1–15 Cut-off' : cutoffFilter === '16-end' ? '16–End Cut-off' : 'All Cut-offs';
-      const lines = [
-        `📋 Billing Report — ${personName}`,
-        `Filter: ${bankFilter === 'all' ? 'All Banks' : bankFilter} • ${cutoffLabel}`,
-        ''
-      ];
+      const reportText = blocks.length
+        ? blocks.join('\n\n')
+        : `No billing items found for ${personName}.`;
 
-      if (!rows.length) {
-        lines.push('No billing items found for this filter.');
-      } else {
-        rows.forEach(r => {
-          const tag = r.status === 'PAID'
-            ? '[PAID]'
-            : r.status === 'PARTIAL'
-              ? `[Paid ${formatPeso(r.paidAmount)} • Rem ${formatPeso(r.remaining)}]`
-              : '[UNPAID]';
-          lines.push(`• ${r.name} — ${formatPeso(r.amount)} ${tag} (${r.bank}, ${formatShortDate(r.date)})`);
-        });
-        lines.push('');
-        lines.push(`Total: ${formatPeso(total)}`);
-        lines.push(`Paid / Advance: ${formatPeso(paid)}`);
-        lines.push(`Remaining to Pay: ${formatPeso(remaining)}`);
-      }
-
-      if (state.profile.bankCardsNotes.length) {
-        lines.push('', '💳 Payment Details:');
-        state.profile.bankCardsNotes.forEach(n => {
-          lines.push(`- ${n.title}: ${n.details}`);
-        });
-      }
-
-      return { rows, total, paid, remaining, text: lines.join('\n') };
+      return {
+        blocksCount: blocks.length,
+        total: grandTotal,
+        paid: grandPaid,
+        remaining: grandRemaining,
+        text: reportText
+      };
     }
 
     // ---------------------------------------------------------
@@ -1061,7 +1017,7 @@
               </div>
             `;
           }).join('')
-        : `<div class="rounded-2xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] p-4 text-center text-xs text-[#766B5D]">No notes yet. Add a note with cash options or reminders below.</div>`;
+        : `<div class="rounded-2xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] p-4 text-center text-xs text-[#766B5D]">No notes yet.</div>`;
 
       const remindersHtml = reminders.length
         ? reminders.map(r => `
@@ -1084,9 +1040,7 @@
       return `
         <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-4">
           <div class="flex items-center gap-4">
-            <div class="h-20 w-20 shrink-0 overflow-hidden rounded-3xl border border-[#E8DFD1] ${avatar.anim}">
-              ${avatar.svg}
-            </div>
+            <div class="h-20 w-20 shrink-0 overflow-hidden rounded-3xl border border-[#E8DFD1] ${avatar.anim}">${avatar.svg}</div>
             <div class="flex-1 min-w-0 grid grid-cols-1 gap-2 sm:grid-cols-3">
               <div class="sm:col-span-2">
                 <label class="block text-[11px] font-semibold text-[#766B5D] mb-1">Name</label>
@@ -1170,9 +1124,11 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-base font-bold text-[#2E2A26]">Per-Person Billing Report Generator</h2>
-              <p class="text-xs text-[#766B5D]">Generate updated bill summaries for Messenger/Viber.</p>
+              <p class="text-xs text-[#766B5D]">Sorted: Nearest Due First • Clean copy-ready blocks.</p>
             </div>
-            <button type="button" id="btn-copy-person-report" class="rounded-full bg-[#2E2A26] px-4 py-2 text-xs font-semibold text-white">Copy Report</button>
+            <button type="button" id="btn-copy-person-report" class="rounded-full bg-[#2E2A26] px-5 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-[#3B3530]">
+              Copy Report
+            </button>
           </div>
 
           <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
@@ -1200,12 +1156,12 @@
           </div>
 
           <div class="grid grid-cols-3 gap-2 rounded-2xl bg-[#FAF6F0] p-3 text-center tabular-nums border border-[#E8DFD1]">
-            <div><div class="text-[11px] text-[#766B5D]">Total</div><div class="text-sm font-bold">${escapeHtml(formatPeso(report.total))}</div></div>
+            <div><div class="text-[11px] text-[#766B5D]">Grand Total</div><div class="text-sm font-bold">${escapeHtml(formatPeso(report.total))}</div></div>
             <div><div class="text-[11px] text-[#766B5D]">Paid</div><div class="text-sm font-bold text-[#5D7A64]">${escapeHtml(formatPeso(report.paid))}</div></div>
             <div><div class="text-[11px] text-[#766B5D]">Remaining</div><div class="text-sm font-bold text-[#B55D4C]">${escapeHtml(formatPeso(report.remaining))}</div></div>
           </div>
 
-          <textarea id="report-output-textarea" readonly rows="11" class="w-full rounded-2xl border border-[#E8DFD1] bg-white p-3.5 text-xs leading-relaxed tabular-nums">${escapeHtml(report.text)}</textarea>
+          <textarea id="report-output-textarea" readonly rows="14" class="w-full rounded-2xl border border-[#E8DFD1] bg-white p-4 text-xs leading-relaxed tabular-nums">${escapeHtml(report.text)}</textarea>
         </section>
       `;
     }
@@ -1224,7 +1180,6 @@
         </div>
       `).join('');
 
-      // 1. Dark Espresso Hero Card
       const heroCardHtml = `
         <section class="rounded-3xl border border-[#3B332C] bg-[#221D19] p-5 text-[#FFFDF9] shadow-lg sm:p-6 space-y-3.5">
           <div class="flex flex-wrap items-start justify-between gap-3">
@@ -1263,7 +1218,6 @@
         </section>
       `;
 
-      // 2. Custom Day-Range Spend Tracker directly beneath hero card
       const sourceEntries = Object.entries(spendStats.bySource);
       const sourceChipsHtml = sourceEntries.length
         ? sourceEntries.map(([src, amt]) => `
@@ -1317,7 +1271,6 @@
         </section>
       `;
 
-      // 3. Flipped Paycheck-to-Cutoff Pairing Banner
       const cutoffBannerHtml = `
         <section class="rounded-2xl border border-[#E8DFD1] bg-[#F4EFE6] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="space-y-0.5">
@@ -1338,7 +1291,6 @@
         </section>
       `;
 
-      // 4. Bank / Cash Cards
       const accountCardsHtml = state.accounts.map(acc => {
         const sign = state.formula.signs[acc.id] || 'off';
         const badge = sign === '+'
@@ -1392,7 +1344,6 @@
         </section>
       `;
 
-      // 5. Auto-Sort Raw Billing Board (Reset button, NO Load Example, Overall Total strip)
       const rawPreview = parseRawBilling(state.rawBillingDraft, state.rawBillingDate);
       const rawGrouped = {};
       rawPreview.parsed.forEach(p => {
@@ -1439,12 +1390,13 @@
         </section>
       `;
 
-      // 6. Compact Expandable Billing Cards (Bank & Due in header)
-      const billingCardsHtml = state.billingCards.length
-        ? state.billingCards.map(card => {
+      const sortedBillingCards = getSortedBillingCards(state.billingCards);
+      const billingCardsHtml = sortedBillingCards.length
+        ? sortedBillingCards.map(card => {
             const isExpanded = Boolean(state.expandedCards[card.id]);
             const cardTotal = (card.items || []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
             const cardRemaining = (card.items || []).reduce((s, x) => s + getItemRemaining(x), 0);
+            const urgencyBadge = getDueUrgencyBadge(card.date);
 
             const grouped = {};
             (card.items || []).forEach(it => {
@@ -1497,7 +1449,10 @@
               <div class="rounded-2xl border border-[#E8DFD1] bg-white p-4">
                 <button type="button" data-toggle-card="${escapeHtml(card.id)}" class="w-full flex items-center justify-between gap-3 text-left">
                   <div>
-                    <div class="text-sm font-bold text-[#2E2A26]">${escapeHtml(card.bank)}</div>
+                    <div class="flex items-center flex-wrap text-sm font-bold text-[#2E2A26]">
+                      <span>${escapeHtml(card.bank)}</span>
+                      ${urgencyBadge}
+                    </div>
                     <div class="text-xs text-[#766B5D]">Due: ${escapeHtml(formatShortDate(card.date))} • ${escapeHtml(getCutoffLabel(card.date))}</div>
                   </div>
                   <div class="text-right tabular-nums">
@@ -1516,7 +1471,7 @@
           <div class="flex items-center justify-between gap-2">
             <div>
               <h2 class="text-base font-bold text-[#2E2A26]">Billings</h2>
-              <p class="text-xs text-[#766B5D]">Tap a bank card to expand items &amp; reports.</p>
+              <p class="text-xs text-[#766B5D]">Sorted: Nearest Due First • Tap a bank card to expand.</p>
             </div>
             <button type="button" id="btn-add-billing-card" class="rounded-full bg-[#2E2A26] px-3.5 py-2 text-xs font-semibold text-white">+ Bank Card</button>
           </div>
@@ -1595,22 +1550,18 @@
         $('profile-age')?.addEventListener('change', syncIdentity);
 
         $('btn-add-bank-note')?.addEventListener('click', () => openBankNoteModal(null));
-        document.querySelectorAll('[data-edit-bank-note]').forEach(btn => {
-          btn.addEventListener('click', () => openBankNoteModal(btn.getAttribute('data-edit-bank-note')));
-        });
+        document.querySelectorAll('[data-edit-bank-note]').forEach(btn => btn.addEventListener('click', () => openBankNoteModal(btn.getAttribute('data-edit-bank-note'))));
         document.querySelectorAll('[data-delete-bank-note]').forEach(btn => {
           btn.addEventListener('click', () => {
             const id = btn.getAttribute('data-delete-bank-note');
             state.profile.bankCardsNotes = state.profile.bankCardsNotes.filter(n => n.id !== id);
-            saveState();
-            renderApp();
+            saveState(); renderApp();
           });
         });
         document.querySelectorAll('[data-copy-bank-note]').forEach(btn => {
           btn.addEventListener('click', () => {
-            const id = btn.getAttribute('data-copy-bank-note');
-            const bn = state.profile.bankCardsNotes.find(n => n.id === id);
-            if (bn) copyTextFallback(`${bn.title}: ${bn.details}`, `Copied ${bn.title} details.`);
+            const bn = state.profile.bankCardsNotes.find(n => n.id === btn.getAttribute('data-copy-bank-note'));
+            if (bn) copyTextToClipboard(`${bn.title}: ${bn.details}`, `Copied ${bn.title} details!`);
           });
         });
         document.querySelectorAll('[data-move-bank-note]').forEach(btn => {
@@ -1622,8 +1573,7 @@
             const target = dir === 'up' ? idx - 1 : idx + 1;
             if (target < 0 || target >= arr.length) return;
             [arr[idx], arr[target]] = [arr[target], arr[idx]];
-            saveState();
-            renderApp();
+            saveState(); renderApp();
           });
         });
 
@@ -1632,50 +1582,37 @@
             const type = btn.getAttribute('data-note-preset');
             const ta = $('note-composer-text');
             if (!ta) return;
-            if (type === 'withdrawal') {
-              ta.value = 'Withdrew 1000 cash for errands.';
-              $('note-cash-mode').value = 'cash_auto';
-            } else if (type === 'expense') {
-              ta.value = 'Paid 250 cash for food.';
-              $('note-cash-mode').value = 'cash_auto';
-            } else {
-              ta.value = 'Nic borrowed 100 for food and 200 for drinks.';
-            }
+            if (type === 'withdrawal') { ta.value = 'Withdrew 1000 cash for errands.'; $('note-cash-mode').value = 'cash_auto'; }
+            else if (type === 'expense') { ta.value = 'Paid 250 cash for food.'; $('note-cash-mode').value = 'cash_auto'; }
+            else { ta.value = 'Josephine borrowed 100 for food and 200 for drinks.'; }
           });
         });
 
         $('btn-add-cash-note')?.addEventListener('click', () => {
           const text = ($('note-composer-text')?.value || '').trim();
           if (!text) { showToast('Write a note first.', 'error'); return; }
-          const cashMode = $('note-cash-mode')?.value || 'cash_auto';
-          const cashSourceBank = $('note-cash-bank')?.value || '';
           state.profile.cashNotes.unshift({
             id: uid('cn'),
             text,
             date: todayISO(),
-            cashMode,
-            cashSourceBank
+            cashMode: $('note-cash-mode')?.value || 'cash_auto',
+            cashSourceBank: $('note-cash-bank')?.value || ''
           });
-          saveState();
-          renderApp();
-          showToast('Note saved.', 'success');
+          saveState(); renderApp(); showToast('Note saved.', 'success');
         });
 
         document.querySelectorAll('[data-delete-cash-note]').forEach(btn => {
           btn.addEventListener('click', () => {
             const id = btn.getAttribute('data-delete-cash-note');
             state.profile.cashNotes = state.profile.cashNotes.filter(n => n.id !== id);
-            saveState();
-            renderApp();
+            saveState(); renderApp();
           });
         });
 
         document.querySelectorAll('[data-snooze-reminder]').forEach(btn => {
           btn.addEventListener('click', () => {
-            const id = btn.getAttribute('data-snooze-reminder');
-            state.profile.snoozedReminders[id] = Date.now() + 24 * 60 * 60 * 1000;
-            saveState();
-            renderApp();
+            state.profile.snoozedReminders[btn.getAttribute('data-snooze-reminder')] = Date.now() + 86400000;
+            saveState(); renderApp();
           });
         });
 
@@ -1683,8 +1620,7 @@
           btn.addEventListener('click', () => {
             const id = btn.getAttribute('data-dismiss-reminder');
             if (!state.profile.dismissedReminders.includes(id)) state.profile.dismissedReminders.push(id);
-            saveState();
-            renderApp();
+            saveState(); renderApp();
           });
         });
         return;
@@ -1695,7 +1631,7 @@
         $('report-bank-select')?.addEventListener('change', e => { reportBank = e.target.value; renderApp(); });
         $('report-cutoff-select')?.addEventListener('change', e => { reportCutoff = e.target.value; renderApp(); });
         $('btn-copy-person-report')?.addEventListener('click', () => {
-          copyTextFallback($('report-output-textarea')?.value || '', `Copied ${reportPerson}'s report.`);
+          copyTextToClipboard($('report-output-textarea')?.value || '', `Copied ${reportPerson}'s report!`);
         });
         return;
       }
@@ -1707,8 +1643,7 @@
 
       $('btn-toggle-my-share')?.addEventListener('click', () => {
         state.spendRange.myShareOnly = !state.spendRange.myShareOnly;
-        saveState();
-        renderApp();
+        saveState(); renderApp();
       });
       $('btn-log-spend')?.addEventListener('click', openLogSpendModal);
 
@@ -1725,8 +1660,7 @@
             state.spendRange.from = r.from;
             state.spendRange.to = r.to;
           }
-          saveState();
-          renderApp();
+          saveState(); renderApp();
         });
       });
 
@@ -1744,8 +1678,7 @@
           const id = btn.getAttribute('data-delete-account');
           state.accounts = state.accounts.filter(a => a.id !== id);
           delete state.formula.signs[id];
-          saveState();
-          renderApp();
+          saveState(); renderApp();
         });
       });
       document.querySelectorAll('[data-tx-account]').forEach(btn => {
@@ -1763,9 +1696,7 @@
 
       $('btn-reset-raw-board')?.addEventListener('click', () => {
         state.rawBillingDraft = '';
-        saveState();
-        renderApp();
-        showToast('Raw billing board reset.', 'neutral');
+        saveState(); renderApp(); showToast('Raw billing board reset.', 'neutral');
       });
 
       $('btn-generate-raw-card')?.addEventListener('click', () => {
@@ -1777,23 +1708,18 @@
         localStorage.removeItem(RESET_FLAG_KEY);
         const cardId = uid('card');
         state.billingCards.unshift({
-          id: cardId,
-          bank,
-          date,
+          id: cardId, bank, date,
           items: parsed.map(p => ({ id: uid('it'), person: ensurePersonExists(p.person), name: p.name, amount: p.amount, paidAmount: 0, date }))
         });
         state.expandedCards[cardId] = true;
-        saveState();
-        renderApp();
-        showToast(`Created ${bank} billing card.`, 'success');
+        saveState(); renderApp(); showToast(`Created ${bank} billing card.`, 'success');
       });
 
       document.querySelectorAll('[data-toggle-card]').forEach(btn => {
         btn.addEventListener('click', () => {
           const cid = btn.getAttribute('data-toggle-card');
           state.expandedCards[cid] = !state.expandedCards[cid];
-          saveState();
-          renderApp();
+          saveState(); renderApp();
         });
       });
 
@@ -1803,8 +1729,7 @@
         btn.addEventListener('click', () => {
           const cid = btn.getAttribute('data-delete-card');
           state.billingCards = state.billingCards.filter(c => c.id !== cid);
-          saveState();
-          renderApp();
+          saveState(); renderApp();
         });
       });
       document.querySelectorAll('[data-add-item-card]').forEach(btn => btn.addEventListener('click', () => openAddItemModal(btn.getAttribute('data-add-item-card'))));
@@ -1814,8 +1739,7 @@
           reportBank = 'all';
           reportCutoff = 'all';
           state.activeTab = 'reports';
-          saveState();
-          renderApp();
+          saveState(); renderApp();
         });
       });
       document.querySelectorAll('[data-toggle-item]').forEach(el => {
@@ -1824,8 +1748,7 @@
           const item = state.billingCards.find(c => c.id === cid)?.items.find(i => i.id === iid);
           if (!item) return;
           item.paidAmount = el.checked ? item.amount : 0;
-          saveState();
-          renderApp();
+          saveState(); renderApp();
         });
       });
       document.querySelectorAll('[data-partial-item]').forEach(btn => {
@@ -1879,9 +1802,7 @@
         btn.addEventListener('click', () => {
           const [accId, s] = (btn.getAttribute('data-formula-sign') || '').split('::');
           state.formula.signs[accId] = s;
-          saveState();
-          openFormulaModal();
-          renderApp();
+          saveState(); openFormulaModal(); renderApp();
         });
       });
       $('formula-subtract-bills')?.addEventListener('change', e => { state.formula.subtractUnpaidSemBills = e.target.checked; saveState(); renderApp(); });
@@ -2022,16 +1943,9 @@
         const mode = $('sp-type')?.value || 'bank';
         const bankName = $('sp-bank')?.value || 'Bank';
         state.spendLogs.unshift({
-          id: uid('sp'),
-          amount: amt,
-          date: $('sp-date')?.value || todayISO(),
-          person: 'Sem',
-          label: ($('sp-label')?.value || 'Expense').trim(),
-          paymentType: mode === 'bank' ? 'bank' : 'cash',
-          bankId: '',
-          bankName,
-          cashSourceMode: mode,
-          cashFundedFromBank: mode === 'cash_specific' ? bankName : ''
+          id: uid('sp'), amount: amt, date: $('sp-date')?.value || todayISO(), person: 'Sem',
+          label: ($('sp-label')?.value || 'Expense').trim(), paymentType: mode === 'bank' ? 'bank' : 'cash',
+          bankId: '', bankName, cashSourceMode: mode, cashFundedFromBank: mode === 'cash_specific' ? bankName : ''
         });
         saveState(); closeModal(); renderApp();
       });
