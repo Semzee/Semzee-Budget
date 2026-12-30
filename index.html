@@ -71,9 +71,12 @@
     ::-webkit-scrollbar-thumb { background: #D8CEBE; border-radius: 9999px; }
   </style>
 </head>
-<body class="min-h-screen bg-[#FAF6F0] text-[#2E2A26] pb-24" style="padding-bottom: max(6rem, calc(env(safe-area-inset-bottom) + 1.5rem));">
+<body
+  class="min-h-screen bg-[#FAF6F0] text-[#2E2A26]"
+  style="padding-top: max(1rem, env(safe-area-inset-top)); padding-bottom: max(6rem, calc(env(safe-area-inset-bottom) + 1.5rem));"
+>
   <!-- Main Application Container -->
-  <div id="app" class="mx-auto w-full max-w-2xl px-4 pt-4 sm:px-6 sm:pt-6 space-y-4"></div>
+  <div id="app" class="mx-auto w-full max-w-2xl px-4 sm:px-6 space-y-4"></div>
 
   <!-- Toast Container (replaces alert/confirm) -->
   <div id="toast-container" class="pointer-events-none fixed bottom-5 left-1/2 z-50 flex w-full max-w-md -translate-x-1/2 flex-col items-center gap-2 px-4"></div>
@@ -86,11 +89,12 @@
   <script>
     /**
      * Semzee Budget — Complete Single-File Personal & Shared Budget Tracker
-     * Stores all data locally in localStorage so it works free on GitHub Pages + iPhone Safari.
+     * Stores all data locally in localStorage so it works offline on GitHub Pages + iPhone Safari.
      */
-    const STORAGE_KEY = 'semzee_budget_v7_state';
-    const RESET_FLAG_KEY = 'semzee_budget_v7_reset_flag';
+    const STORAGE_KEY = 'semzee_budget_v8_state';
+    const RESET_FLAG_KEY = 'semzee_budget_v8_reset_flag';
     const LEGACY_KEYS = [
+      'semzee_budget_v7_state',
       'semzee_budget_v6_state',
       'semzee_budget_v5_state',
       'sems_budget_v4_state',
@@ -171,7 +175,6 @@
       return getCutoffKey(isoDate) === '1-15' ? '1–15 Cut-off' : '16–End Cut-off';
     }
 
-    // Converts YYYY-MM-DD into a numeric timestamp for nearest-due sorting
     function parseDueTimestamp(isoDate) {
       if (!isoDate) return null;
       const parts = String(isoDate).trim().split('-');
@@ -219,6 +222,12 @@
         return `<span class="ml-1.5 rounded-full bg-[#FFF4E5] px-2 py-0.5 text-[10px] font-bold text-[#9A5B13]">In ${diffDays}d</span>`;
       }
       return '';
+    }
+
+    function extractInstallmentBadge(name) {
+      const m = String(name || '').match(/^\s*\[(\d+\/\d+)\]\s*(.*)$/);
+      if (!m) return { tag: null, cleanName: String(name || '') };
+      return { tag: m[1], cleanName: m[2] || String(name || '') };
     }
 
     function uid(prefix = 'id') {
@@ -489,7 +498,7 @@
             items: [
               { id: 'it_1', person: 'Nic', name: 'Bag', amount: 100, paidAmount: 0, date: '2027-01-12' },
               { id: 'it_2', person: 'Nic', name: 'Shoes', amount: 250, paidAmount: 0, date: '2027-01-12' },
-              { id: 'it_3', person: 'Sem', name: 'Dog food', amount: 300, paidAmount: 0, date: '2027-01-12' }
+              { id: 'it_3', person: 'Sem', name: '[1/3] Dog food', amount: 300, paidAmount: 0, date: '2027-01-12' }
             ]
           },
           {
@@ -499,7 +508,7 @@
             items: [
               { id: 'it_4', person: 'Nic', name: 'Case', amount: 150, paidAmount: 0, date: '2027-01-15' },
               { id: 'it_5', person: 'Nic', name: 'Cable', amount: 120, paidAmount: 120, date: '2027-01-15' },
-              { id: 'it_6', person: 'Edsel', name: 'Installment', amount: 500, paidAmount: 200, date: '2027-01-15' }
+              { id: 'it_6', person: 'Edsel', name: '[2/3] Installment', amount: 500, paidAmount: 200, date: '2027-01-15' }
             ]
           }
         ]
@@ -653,6 +662,8 @@
     let reportBank = 'all';
     let reportCutoff = 'all';
     let showFormulaBreakdown = false;
+    let cardFilters = {}; // cardId -> 'all' | 'unpaid' | 'paid'
+    let cardSelectedItems = {}; // cardId -> { [itemId]: true }
 
     function saveState() {
       try {
@@ -669,6 +680,8 @@
         LEGACY_KEYS.forEach(k => localStorage.removeItem(k));
         localStorage.setItem(RESET_FLAG_KEY, '1');
         state = createEmptyState();
+        cardFilters = {};
+        cardSelectedItems = {};
         saveState();
       } catch (err) {
         console.warn('Reset error:', err);
@@ -680,6 +693,8 @@
         localStorage.removeItem(RESET_FLAG_KEY);
         state = createDemoState();
         reportPerson = state.people.includes('Nic') ? 'Nic' : 'Sem';
+        cardFilters = {};
+        cardSelectedItems = {};
         saveState();
       } catch (err) {
         console.warn('Restore demo error:', err);
@@ -833,16 +848,14 @@
     }
 
     /**
-     * Builds the clean per-person billing report sorted nearest-due-date first:
+     * Builds the per-person billing report sorted nearest-due-date first:
      *
      * BANK / Due: Jan 12, 2026
-     *
-     * Item - price
-     * Item - price
-     *
-     * Total: ₱X,XXX.XX
-     *
+     * • Item - price
+     * • Item - price
+     * **Total: ₱X,XXX.XX**
      * _____________________________
+     * (no trailing divider after the final billing block)
      */
     function buildPersonReport(personName, bankFilter = 'all', cutoffFilter = 'all') {
       const sortedCards = getSortedBillingCards(state.billingCards);
@@ -873,23 +886,17 @@
         });
 
         const dueLabel = card.date ? formatShortDate(card.date) : 'No date';
-        const itemLines = matchingItems.map(item => `${item.name} - ${formatPeso(item.amount)}`);
+        const itemLines = matchingItems.map(item => `• ${item.name} - ${formatPeso(item.amount)}`);
 
-        const blockText = [
+        blocks.push([
           `${card.bank} / Due: ${dueLabel}`,
-          '',
           ...itemLines,
-          '',
-          `Total: ${formatPeso(blockTotal)}`,
-          '',
-          '_____________________________'
-        ].join('\n');
-
-        blocks.push(blockText);
+          `**Total: ${formatPeso(blockTotal)}**`
+        ].join('\n'));
       });
 
       const reportText = blocks.length
-        ? blocks.join('\n\n')
+        ? blocks.join('\n_____________________________\n\n')
         : `No billing items found for ${personName}.`;
 
       return {
@@ -1394,20 +1401,43 @@
       const billingCardsHtml = sortedBillingCards.length
         ? sortedBillingCards.map(card => {
             const isExpanded = Boolean(state.expandedCards[card.id]);
-            const cardTotal = (card.items || []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
-            const cardRemaining = (card.items || []).reduce((s, x) => s + getItemRemaining(x), 0);
+            const allItems = card.items || [];
+            const cardTotal = allItems.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+            const cardRemaining = allItems.reduce((s, x) => s + getItemRemaining(x), 0);
             const urgencyBadge = getDueUrgencyBadge(card.date);
+            const filterMode = cardFilters[card.id] || 'all';
+            const selectedMap = cardSelectedItems[card.id] || {};
+            const selectedIds = Object.keys(selectedMap).filter(k => selectedMap[k]);
+
+            const filteredItems = allItems.filter(it => {
+              if (filterMode === 'unpaid') return !isItemFullyPaid(it);
+              if (filterMode === 'paid') return isItemFullyPaid(it);
+              return true;
+            });
 
             const grouped = {};
-            (card.items || []).forEach(it => {
+            filteredItems.forEach(it => {
               const p = it.person || 'Sem';
               if (!grouped[p]) grouped[p] = [];
               grouped[p].push(it);
             });
 
             const expandedBody = !isExpanded ? '' : `
-              <div class="mt-3 pt-3 border-t border-[#F0E9DE] space-y-2.5">
-                ${Object.entries(grouped).map(([personName, items]) => {
+              <div class="mt-3 pt-3 border-t border-[#F0E9DE] space-y-3">
+                <div class="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E8DFD1] bg-[#FAF6F0]/95 px-3 py-2 backdrop-blur-xs">
+                  <div class="flex items-center gap-1">
+                    ${['all', 'unpaid', 'paid'].map(m => `
+                      <button type="button" data-card-filter="${escapeHtml(card.id)}::${m}" class="rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                        filterMode === m ? 'bg-[#2E2A26] text-white' : 'bg-white text-[#5A5045]'
+                      }">${m.charAt(0).toUpperCase() + m.slice(1)}</button>
+                    `).join('')}
+                  </div>
+                  <button type="button" data-select-unpaid="${escapeHtml(card.id)}" class="rounded-full border border-[#E8DFD1] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#2E2A26]">
+                    Select Unpaid
+                  </button>
+                </div>
+
+                ${Object.entries(grouped).length ? Object.entries(grouped).map(([personName, items]) => {
                   const pTotal = items.reduce((s, x) => s + (Number(x.amount) || 0), 0);
                   const pRem = items.reduce((s, x) => s + getItemRemaining(x), 0);
                   return `
@@ -1419,25 +1449,43 @@
                       ${items.map(item => {
                         const paid = isItemFullyPaid(item);
                         const rem = getItemRemaining(item);
+                        const { tag, cleanName } = extractInstallmentBadge(item.name);
+                        const isCheckedSel = Boolean(selectedMap[item.id]);
                         return `
-                          <div class="flex items-center justify-between gap-2 rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs">
-                            <label class="flex items-center gap-2 cursor-pointer min-w-0">
-                              <input type="checkbox" data-toggle-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" ${paid ? 'checked' : ''} class="h-4 w-4 accent-[#5D7A64]" />
-                              <span class="truncate ${paid ? 'line-through text-[#8C8275]' : 'font-medium'}">${escapeHtml(item.name)}</span>
-                            </label>
-                            <div class="flex items-center gap-1.5 shrink-0 tabular-nums">
-                              <span class="font-bold">${escapeHtml(formatPeso(item.amount))}</span>
-                              ${!paid ? `<button type="button" data-partial-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-full border border-[#E8DFD1] px-2 py-0.5 text-[10px]">Rem ${escapeHtml(formatPeso(rem))}</button>` : ''}
+                          <div class="rounded-xl border border-[#E8DFD1] bg-white px-3 py-2.5 space-y-1">
+                            <div class="flex items-start justify-between gap-2">
+                              <div class="flex items-start gap-2 min-w-0">
+                                <input type="checkbox" data-select-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" ${isCheckedSel ? 'checked' : ''} class="mt-0.5 h-4 w-4 shrink-0 accent-[#2E2A26]" title="Select for bulk delete" />
+                                <label class="flex items-start gap-2 cursor-pointer min-w-0">
+                                  <input type="checkbox" data-toggle-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" ${paid ? 'checked' : ''} class="mt-0.5 h-4 w-4 shrink-0 accent-[#5D7A64]" />
+                                  <span class="text-xs leading-snug break-words ${paid ? 'line-through text-[#8C8275]' : 'font-semibold text-[#2E2A26]'}">${escapeHtml(cleanName)}</span>
+                                </label>
+                              </div>
+                              <div class="text-right shrink-0 tabular-nums">
+                                <div class="text-xs font-bold text-[#2E2A26]">${escapeHtml(formatPeso(item.amount))}</div>
+                                ${!paid ? `<button type="button" data-partial-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="mt-0.5 rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-2 py-0.5 text-[10px] font-semibold text-[#B55D4C]">Rem ${escapeHtml(formatPeso(rem))}</button>` : '<span class="text-[10px] font-semibold text-[#5D7A64]">Paid</span>'}
+                              </div>
+                            </div>
+                            <div class="flex items-center gap-2 pl-12 text-[10px] text-[#766B5D]">
+                              ${tag ? `<span class="rounded-md bg-[#F4EFE6] px-1.5 py-0.5 font-bold text-[#5A5045]">${escapeHtml(tag)}</span>` : ''}
+                              <span>${escapeHtml(formatShortDate(item.date || card.date))}</span>
                             </div>
                           </div>
                         `;
                       }).join('')}
                     </div>
                   `;
-                }).join('')}
+                }).join('') : `<div class="rounded-2xl border border-dashed border-[#E8DFD1] p-4 text-center text-xs text-[#766B5D]">No items match this filter.</div>`}
+
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E8DFD1] bg-[#FAF6F0] px-3 py-2 text-[11px] tabular-nums">
+                  <span><strong>${allItems.length}</strong> items • Rem <strong>${escapeHtml(formatPeso(cardRemaining))}</strong></span>
+                  <span>Selected: <strong>${selectedIds.length}</strong></span>
+                </div>
+
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <button type="button" data-add-item-card="${escapeHtml(card.id)}" class="rounded-xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] px-3 py-2 text-xs font-semibold">+ Add Item</button>
                   <div class="flex items-center gap-1.5">
+                    ${selectedIds.length > 0 ? `<button type="button" data-delete-selected="${escapeHtml(card.id)}" class="rounded-xl bg-[#B55D4C] px-3 py-1.5 text-xs font-semibold text-white">Delete (${selectedIds.length})</button>` : ''}
                     <button type="button" data-edit-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#E8DFD1] px-3 py-1.5 text-xs">Edit</button>
                     <button type="button" data-delete-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#F0D8D3] bg-[#FDF6F5] px-3 py-1.5 text-xs text-[#B55D4C]">Delete</button>
                   </div>
@@ -1720,6 +1768,47 @@
           const cid = btn.getAttribute('data-toggle-card');
           state.expandedCards[cid] = !state.expandedCards[cid];
           saveState(); renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-card-filter]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [cid, mode] = (btn.getAttribute('data-card-filter') || '').split('::');
+          cardFilters[cid] = mode;
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-select-unpaid]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.getAttribute('data-select-unpaid');
+          const card = state.billingCards.find(c => c.id === cid);
+          if (!card) return;
+          const next = {};
+          (card.items || []).forEach(it => { if (!isItemFullyPaid(it)) next[it.id] = true; });
+          cardSelectedItems[cid] = next;
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-select-item]').forEach(el => {
+        el.addEventListener('change', () => {
+          const [cid, iid] = (el.getAttribute('data-select-item') || '').split('::');
+          if (!cardSelectedItems[cid]) cardSelectedItems[cid] = {};
+          cardSelectedItems[cid][iid] = el.checked;
+          renderApp();
+        });
+      });
+
+      document.querySelectorAll('[data-delete-selected]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.getAttribute('data-delete-selected');
+          const card = state.billingCards.find(c => c.id === cid);
+          const sel = cardSelectedItems[cid] || {};
+          if (!card) return;
+          card.items = (card.items || []).filter(it => !sel[it.id]);
+          cardSelectedItems[cid] = {};
+          saveState(); renderApp(); showToast('Deleted selected items.', 'neutral');
         });
       });
 
