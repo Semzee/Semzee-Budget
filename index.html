@@ -2,17 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Sem's Budget — Personal &amp; Shared Expense Tracker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Semzee Budget — Personal &amp; Shared Expense Tracker</title>
 
   <!-- iOS / PWA Home Screen Meta Tags -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="Sem's Budget" />
-  <meta name="theme-color" content="#f7f3eb" />
+  <meta name="apple-mobile-web-app-title" content="Semzee Budget" />
+  <meta name="theme-color" content="#FAF6F0" />
 
   <!-- Custom Cartoon Money SVG Favicon -->
-  <link id="favicon-link" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='30' fill='%23efe7d8'/%3E%3Cg transform='rotate(-10 64 64)'%3E%3Crect x='18' y='34' width='92' height='60' rx='14' fill='%239ab69e' stroke='%233d352e' stroke-width='5'/%3E%3Crect x='26' y='42' width='76' height='44' rx='9' fill='%23c4d8c4' stroke='%233d352e' stroke-width='3'/%3E%3Ccircle cx='64' cy='64' r='15' fill='%23f6e4a8' stroke='%233d352e' stroke-width='4'/%3E%3Ctext x='64' y='71' text-anchor='middle' font-size='20' font-weight='800' fill='%233d352e' font-family='sans-serif'%3E%E2%82%B1%3C/text%3E%3C/g%3E%3C/svg%3E" />
+  <link id="favicon-link" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='30' fill='%23efe7d8'/%3E%3Cg transform='rotate(-10 64 64)'%3E%3Crect x='18' y='34' width='92' height='60' rx='14' fill='%239ab69e' stroke='%232E2A26' stroke-width='5'/%3E%3Crect x='26' y='42' width='76' height='44' rx='9' fill='%23c4d8c4' stroke='%232E2A26' stroke-width='3'/%3E%3Ccircle cx='64' cy='64' r='15' fill='%23f6e4a8' stroke='%232E2A26' stroke-width='4'/%3E%3Ctext x='64' y='71' text-anchor='middle' font-size='20' font-weight='800' fill='%232E2A26' font-family='sans-serif'%3E%E2%82%B1%3C/text%3E%3C/g%3E%3C/svg%3E" />
 
   <!-- Inter Font & Tailwind CSS -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -22,48 +22,74 @@
 
   <style>
     :root {
-      --bg-linen: #f7f3eb;
-      --bg-card: #fcfaf6;
-      --border-sand: #e7dfd2;
-      --text-ink: #2f2923;
-      --text-muted: #766b5d;
-      --sage: #5d7a64;
-      --terracotta: #b55d4c;
+      --bg-linen: #FAF6F0;
+      --bg-card: #FFFDF9;
+      --border-sand: #E8DFD1;
+      --text-ink: #2E2A26;
+      --text-muted: #766B5D;
+      --sage: #5D7A64;
+      --terracotta: #B55D4C;
     }
+
     html, body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       background-color: var(--bg-linen);
       color: var(--text-ink);
       -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
       overflow-x: hidden;
+      width: 100%;
+      max-width: 100vw;
     }
+
     .tabular-nums {
       font-variant-numeric: tabular-nums;
     }
+
+    /* Subtle cartoon avatar animations */
+    @keyframes avatarBounce {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-3px); }
+    }
+    @keyframes avatarTilt {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(2.5deg); }
+    }
+    .anim-avatar-bounce {
+      animation: avatarBounce 3.2s ease-in-out infinite;
+    }
+    .anim-avatar-tilt {
+      animation: avatarTilt 4s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .anim-avatar-bounce, .anim-avatar-tilt { animation: none; }
+    }
+
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: #d8cebe; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb { background: #D8CEBE; border-radius: 9999px; }
   </style>
 </head>
-<body class="min-h-screen bg-[#f7f3eb] text-[#2f2923] pb-24">
+<body class="min-h-screen bg-[#FAF6F0] text-[#2E2A26] pb-24">
   <!-- Main Application Container -->
-  <div id="app" class="mx-auto max-w-2xl px-4 pt-5 sm:px-6 sm:pt-7 space-y-5"></div>
+  <div id="app" class="mx-auto w-full max-w-2xl px-4 pt-4 sm:px-6 sm:pt-6 space-y-4"></div>
 
   <!-- Toast Container (replaces alert/confirm) -->
   <div id="toast-container" class="pointer-events-none fixed bottom-5 left-1/2 z-50 flex w-full max-w-md -translate-x-1/2 flex-col items-center gap-2 px-4"></div>
 
   <!-- Modal Backdrop -->
-  <div id="modal-backdrop" class="fixed inset-0 z-40 hidden items-end justify-center bg-[#231e19]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
-    <div id="modal-card" class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-[#e5dccd] bg-[#fcfaf6] p-5 shadow-2xl sm:rounded-3xl sm:p-6"></div>
+  <div id="modal-backdrop" class="fixed inset-0 z-40 hidden items-end justify-center bg-[#231E19]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
+    <div id="modal-card" class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-2xl sm:rounded-3xl sm:p-6"></div>
   </div>
 
   <script>
     /**
-     * Sem's Budget — Single-File Personal & Shared Budget Tracker
+     * Semzee Budget — Complete Single-File Personal & Shared Budget Tracker
      * Stores all data locally in localStorage so it works free on GitHub Pages + iPhone Safari.
      */
-    const STORAGE_KEY = 'sems_budget_v4_state';
-    const LEGACY_KEYS = ['sems_budget_v3_state', 'sems_budget_v2_state', 'sems_budget_v1_state'];
+    const STORAGE_KEY = 'semzee_budget_v5_state';
+    const RESET_FLAG_KEY = 'semzee_budget_v5_reset_flag';
+    const LEGACY_KEYS = ['sems_budget_v4_state', 'sems_budget_v3_state', 'sems_budget_v2_state', 'sems_budget_v1_state'];
 
     // ---------------------------------------------------------
     // Safe DOM & Formatting Helpers
@@ -136,10 +162,10 @@
       const el = document.createElement('div');
       const toneClasses =
         tone === 'success'
-          ? 'border-[#b9d2bf] bg-[#eef6f0] text-[#264b31]'
+          ? 'border-[#B9D2BF] bg-[#EEF6F0] text-[#264B31]'
           : tone === 'error'
-            ? 'border-[#e6bcb4] bg-[#fdf1ef] text-[#7f2d20]'
-            : 'border-[#dfd5c5] bg-[#2f2923] text-[#fcfaf6]';
+            ? 'border-[#E6BCB4] bg-[#FDF1EF] text-[#7F2D20]'
+            : 'border-[#DFD5C5] bg-[#2E2A26] text-[#FFFDF9]';
       el.className = `pointer-events-auto rounded-2xl border px-4 py-2.5 text-xs font-medium shadow-lg transition ${toneClasses}`;
       el.textContent = message;
       container.appendChild(el);
@@ -150,7 +176,7 @@
       }, 2600);
     }
 
-    function copyTextFallback(text) {
+    function copyTextFallback(text, label = 'Copied to clipboard.') {
       try {
         const ta = document.createElement('textarea');
         ta.value = text;
@@ -160,20 +186,147 @@
         ta.select();
         document.execCommand('copy');
         document.body.removeChild(ta);
-        showToast('Copied billing note to clipboard.', 'success');
+        showToast(label, 'success');
       } catch {
         showToast('Could not copy automatically.', 'error');
       }
     }
 
     // ---------------------------------------------------------
+    // Cute Cartoon Avatars (SVG, No Upload Required)
+    // ---------------------------------------------------------
+    const AVATAR_PRESETS = [
+      {
+        id: 'cat_sage',
+        label: 'Mochi Cat',
+        anim: 'anim-avatar-bounce',
+        svg: `<svg viewBox="0 0 96 96" class="w-full h-full"><rect width="96" height="96" rx="28" fill="#E8F1EA"/><path d="M24 38 L30 16 L46 30 Z" fill="#8FB198" stroke="#2E2A26" stroke-width="3.5" stroke-linejoin="round"/><path d="M72 38 L66 16 L50 30 Z" fill="#8FB198" stroke="#2E2A26" stroke-width="3.5" stroke-linejoin="round"/><circle cx="48" cy="54" r="26" fill="#FFFDF9" stroke="#2E2A26" stroke-width="3.5"/><circle cx="38" cy="52" r="3.5" fill="#2E2A26"/><circle cx="58" cy="52" r="3.5" fill="#2E2A26"/><circle cx="32" cy="59" r="4" fill="#F4C7C3"/><circle cx="64" cy="59" r="4" fill="#F4C7C3"/><path d="M44 59 Q48 64 52 59" fill="none" stroke="#2E2A26" stroke-width="3" stroke-linecap="round"/></svg>`
+      },
+      {
+        id: 'bear_cream',
+        label: 'Honey Bear',
+        anim: 'anim-avatar-tilt',
+        svg: `<svg viewBox="0 0 96 96" class="w-full h-full"><rect width="96" height="96" rx="28" fill="#F6EBD9"/><circle cx="26" cy="30" r="11" fill="#D5B28A" stroke="#2E2A26" stroke-width="3.5"/><circle cx="70" cy="30" r="11" fill="#D5B28A" stroke="#2E2A26" stroke-width="3.5"/><circle cx="48" cy="54" r="25" fill="#E5C8A6" stroke="#2E2A26" stroke-width="3.5"/><ellipse cx="48" cy="61" rx="11" ry="8" fill="#FFFDF9"/><circle cx="39" cy="51" r="3.2" fill="#2E2A26"/><circle cx="57" cy="51" r="3.2" fill="#2E2A26"/><circle cx="48" cy="58" r="3" fill="#2E2A26"/></svg>`
+      },
+      {
+        id: 'bunny_blush',
+        label: 'Clover Bunny',
+        anim: 'anim-avatar-bounce',
+        svg: `<svg viewBox="0 0 96 96" class="w-full h-full"><rect width="96" height="96" rx="28" fill="#F9ECE9"/><rect x="31" y="10" width="12" height="30" rx="6" fill="#FFFDF9" stroke="#2E2A26" stroke-width="3.5"/><rect x="53" y="10" width="12" height="30" rx="6" fill="#FFFDF9" stroke="#2E2A26" stroke-width="3.5"/><circle cx="48" cy="57" r="23" fill="#FFFDF9" stroke="#2E2A26" stroke-width="3.5"/><circle cx="39" cy="55" r="3.2" fill="#2E2A26"/><circle cx="57" cy="55" r="3.2" fill="#2E2A26"/><path d="M44 62 Q48 66 52 62" fill="none" stroke="#B55D4C" stroke-width="3" stroke-linecap="round"/></svg>`
+      },
+      {
+        id: 'peso_buddy',
+        label: 'Peso Buddy',
+        anim: 'anim-avatar-tilt',
+        svg: `<svg viewBox="0 0 96 96" class="w-full h-full"><rect width="96" height="96" rx="28" fill="#E3EFE6"/><circle cx="48" cy="48" r="27" fill="#9AB69E" stroke="#2E2A26" stroke-width="3.5"/><circle cx="48" cy="48" r="19" fill="#F6E4A8" stroke="#2E2A26" stroke-width="2.5"/><text x="48" y="56" text-anchor="middle" font-size="23" font-weight="800" fill="#2E2A26" font-family="sans-serif">₱</text></svg>`
+      }
+    ];
+
+    function getAvatarPreset(id) {
+      return AVATAR_PRESETS.find(a => a.id === id) || AVATAR_PRESETS[0];
+    }
+
+    // ---------------------------------------------------------
+    // Offline Rule-Based AI Note Reminder Engine
+    // ---------------------------------------------------------
+    function extractNoteReminders(notesText, dismissedIds = [], snoozedMap = {}) {
+      const lines = String(notesText || '')
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(Boolean);
+
+      const nowMs = Date.now();
+      const keywords = /\b(borrow|borrowed|owe|owed|utang|loan|lent|lend|due|pay|remind|reminder|split|refund|send)\b/i;
+      const amountRegex = /(?:₱|php|p\s*)?\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)/i;
+      const dateRegex = /\b((?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}(?:,?\s*\d{4})?|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/i;
+      const nameRegex = /\b([A-Z][a-z]{1,18})\b/;
+
+      const suggestions = [];
+      lines.forEach((line, idx) => {
+        if (!keywords.test(line)) return;
+        const id = `note_${idx}_${line.slice(0, 24).toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+        if (dismissedIds.includes(id)) return;
+        const snoozeUntil = Number(snoozedMap[id] || 0);
+        if (snoozeUntil > nowMs) return;
+
+        const amtMatch = line.match(amountRegex);
+        const dateMatch = line.match(dateRegex);
+        const nameMatch = line.match(nameRegex);
+        const isBorrowedByOther = /\b(borrowed|owe|owed|utang)\b/i.test(line);
+
+        const amountNum = amtMatch ? Number(amtMatch[1].replace(/,/g, '')) : null;
+        const personLabel = nameMatch ? nameMatch[1] : 'Someone';
+        const dateLabel = dateMatch ? dateMatch[1] : null;
+
+        let title = 'Reminder detected in note';
+        if (isBorrowedByOther && amountNum) {
+          title = `${personLabel} balance: ${formatPeso(amountNum)}${dateLabel ? ` (${dateLabel})` : ''}`;
+        } else if (amountNum) {
+          title = `Follow up ${formatPeso(amountNum)}${dateLabel ? ` • ${dateLabel}` : ''}`;
+        } else if (dateLabel) {
+          title = `Upcoming note for ${dateLabel}`;
+        }
+
+        suggestions.push({
+          id,
+          line,
+          title,
+          personLabel,
+          amountNum,
+          dateLabel,
+          direction: /\b(lent|lend|borrowed from me|owed me)\b/i.test(line) ? 'Receivable' : 'Follow-up'
+        });
+      });
+
+      return suggestions;
+    }
+
+    // ---------------------------------------------------------
     // Default / Demo State
     // ---------------------------------------------------------
+    function createEmptyState() {
+      const nowIso = new Date().toISOString();
+      return {
+        activeTab: 'budget', // 'budget' | 'profile' | 'reports'
+        cutoffFilter: 'all', // 'all' | '1-15' | '16-end'
+        people: ['Sem'],
+        profile: {
+          avatarId: 'cat_sage',
+          name: 'Sem',
+          age: '',
+          bankDetails: '',
+          notes: '',
+          dismissedReminders: [],
+          snoozedReminders: {}
+        },
+        accounts: [],
+        formula: {
+          signs: {},
+          subtractUnpaidSemBills: true,
+          presets: []
+        },
+        rawBillingDraft: '',
+        rawBillingBank: 'BDO',
+        rawBillingDate: todayISO(),
+        billingCards: []
+      };
+    }
+
     function createDemoState() {
       const nowIso = new Date().toISOString();
       return {
-        cutoffFilter: 'all', // 'all' | '1-15' | '16-end'
+        activeTab: 'budget',
+        cutoffFilter: 'all',
         people: ['Sem', 'Nic', 'Edsel'],
+        profile: {
+          avatarId: 'cat_sage',
+          name: 'Sem',
+          age: '24',
+          bankDetails: 'EastWest Bank: 2000-XXXX-1234 (Sem)\nMaya: 09XX-XXX-XXXX\nMariBank: 09XX-XXX-XXXX',
+          notes: 'Nic borrowed 100 December 1, 2026.\nEdsel due for installment on Jan 15, 2027.',
+          dismissedReminders: [],
+          snoozedReminders: {}
+        },
         accounts: [
           {
             id: 'acc_eastwest',
@@ -195,7 +348,7 @@
           },
           {
             id: 'acc_maya',
-            name: 'My Savings (Maya)',
+            name: 'Maya Savings',
             role: 'Savings',
             balance: 9500,
             deductSavingsOnTransfer: false,
@@ -204,7 +357,7 @@
           },
           {
             id: 'acc_maribank',
-            name: 'My Money (Maribank)',
+            name: 'Maribank',
             role: 'E-Wallet',
             balance: 3200,
             deductSavingsOnTransfer: false,
@@ -271,7 +424,7 @@
 
       const people = Array.isArray(raw.people) && raw.people.length > 0
         ? Array.from(new Set(['Sem', ...raw.people.map(p => String(p || '').trim()).filter(Boolean)]))
-        : base.people;
+        : ['Sem'];
 
       const accounts = Array.isArray(raw.accounts)
         ? raw.accounts.map(acc => ({
@@ -283,7 +436,7 @@
             updatedAt: acc.updatedAt || new Date().toISOString(),
             history: Array.isArray(acc.history) ? acc.history.slice(0, 30) : []
           }))
-        : base.accounts;
+        : [];
 
       const signs = {};
       accounts.forEach((acc, idx) => {
@@ -315,28 +468,46 @@
                 })
               : []
           }))
-        : base.billingCards;
+        : [];
+
+      const rawProfile = raw.profile && typeof raw.profile === 'object' ? raw.profile : {};
 
       return {
+        activeTab: ['budget', 'profile', 'reports'].includes(raw.activeTab) ? raw.activeTab : 'budget',
         cutoffFilter: ['all', '1-15', '16-end'].includes(raw.cutoffFilter) ? raw.cutoffFilter : 'all',
         people,
+        profile: {
+          avatarId: AVATAR_PRESETS.some(a => a.id === rawProfile.avatarId) ? rawProfile.avatarId : 'cat_sage',
+          name: String(rawProfile.name ?? 'Sem'),
+          age: String(rawProfile.age ?? ''),
+          bankDetails: String(rawProfile.bankDetails ?? ''),
+          notes: String(rawProfile.notes ?? ''),
+          dismissedReminders: Array.isArray(rawProfile.dismissedReminders) ? rawProfile.dismissedReminders : [],
+          snoozedReminders: rawProfile.snoozedReminders && typeof rawProfile.snoozedReminders === 'object' ? rawProfile.snoozedReminders : {}
+        },
         accounts,
         formula: {
           signs,
           subtractUnpaidSemBills: raw.formula?.subtractUnpaidSemBills !== undefined
             ? Boolean(raw.formula.subtractUnpaidSemBills)
             : true,
-          presets: Array.isArray(raw.formula?.presets) ? raw.formula.presets : base.formula.presets
+          presets: Array.isArray(raw.formula?.presets) ? raw.formula.presets : []
         },
-        rawBillingDraft: typeof raw.rawBillingDraft === 'string' ? raw.rawBillingDraft : base.rawBillingDraft,
-        rawBillingBank: typeof raw.rawBillingBank === 'string' ? raw.rawBillingBank : base.rawBillingBank,
-        rawBillingDate: typeof raw.rawBillingDate === 'string' ? raw.rawBillingDate : base.rawBillingDate,
+        rawBillingDraft: typeof raw.rawBillingDraft === 'string' ? raw.rawBillingDraft : '',
+        rawBillingBank: typeof raw.rawBillingBank === 'string' ? raw.rawBillingBank : 'BDO',
+        rawBillingDate: typeof raw.rawBillingDate === 'string' ? raw.rawBillingDate : todayISO(),
         billingCards
       };
     }
 
     function loadState() {
       try {
+        // Respect explicit reset flag so demo data never re-seeds on reload
+        if (localStorage.getItem(RESET_FLAG_KEY) === '1') {
+          const savedAfterReset = localStorage.getItem(STORAGE_KEY);
+          if (savedAfterReset) return normalizeState(JSON.parse(savedAfterReset));
+          return createEmptyState();
+        }
         const rawStr = localStorage.getItem(STORAGE_KEY);
         if (rawStr) return normalizeState(JSON.parse(rawStr));
         for (const k of LEGACY_KEYS) {
@@ -350,6 +521,10 @@
     }
 
     let state = loadState();
+    let reportPerson = state.people.includes('Nic') ? 'Nic' : (state.people[0] || 'Sem');
+    let reportMonth = 'all';
+    let reportBank = 'all';
+    let showFormulaBreakdown = false;
 
     function saveState() {
       try {
@@ -360,8 +535,31 @@
       }
     }
 
+    function hardResetDemo() {
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+        LEGACY_KEYS.forEach(k => localStorage.removeItem(k));
+        localStorage.setItem(RESET_FLAG_KEY, '1');
+        state = createEmptyState();
+        saveState();
+      } catch (err) {
+        console.warn('Reset error:', err);
+      }
+    }
+
+    function restoreDemoData() {
+      try {
+        localStorage.removeItem(RESET_FLAG_KEY);
+        state = createDemoState();
+        reportPerson = state.people.includes('Nic') ? 'Nic' : 'Sem';
+        saveState();
+      } catch (err) {
+        console.warn('Restore demo error:', err);
+      }
+    }
+
     // ---------------------------------------------------------
-    // Billing & Formula Math
+    // Billing, Formula & Report Helpers
     // ---------------------------------------------------------
     function getItemPaidAmount(item) {
       const amt = Math.max(0, Number(item?.amount) || 0);
@@ -481,31 +679,65 @@
       return formatted;
     }
 
-    function buildCardNoteText(card) {
-      const lines = [`${formatShortDate(card.date)} (${card.bank}) — ${getCutoffLabel(card.date)}`, ''];
-      const grouped = {};
-      (card.items || []).forEach(it => {
-        if (!grouped[it.person]) grouped[it.person] = [];
-        grouped[it.person].push(it);
-      });
-      let overall = 0;
-      Object.entries(grouped).forEach(([person, items]) => {
-        let sum = 0;
-        items.forEach(it => {
-          sum += Number(it.amount) || 0;
-          const rem = getItemRemaining(it);
-          const status = isItemFullyPaid(it)
-            ? ' [PAID]'
-            : rem < it.amount
-              ? ` [Paid ${formatPeso(it.amount - rem)}, Rem ${formatPeso(rem)}]`
-              : '';
-          lines.push(`${person} - ${it.name} ${formatPeso(it.amount)}${status}`);
+    function buildPersonReport(personName, monthFilter = 'all', bankFilter = 'all') {
+      const rows = [];
+      let total = 0;
+      let paid = 0;
+      let remaining = 0;
+
+      state.billingCards.forEach(card => {
+        const monthLabel = formatMonthYear(card.date);
+        if (monthFilter !== 'all' && monthLabel !== monthFilter) return;
+        if (bankFilter !== 'all' && card.bank !== bankFilter) return;
+
+        (card.items || []).forEach(item => {
+          if (String(item.person || '').toLowerCase() !== String(personName || '').toLowerCase()) return;
+          const amt = Number(item.amount) || 0;
+          const pAmt = getItemPaidAmount(item);
+          const rem = getItemRemaining(item);
+          total += amt;
+          paid += pAmt;
+          remaining += rem;
+          rows.push({
+            bank: card.bank,
+            date: item.date || card.date,
+            name: item.name,
+            amount: amt,
+            paidAmount: pAmt,
+            remaining: rem,
+            status: isItemFullyPaid(item) ? 'PAID' : pAmt > 0 ? 'PARTIAL' : 'UNPAID'
+          });
         });
-        overall += sum;
-        lines.push(`Total: ${formatPeso(sum)}`, '');
       });
-      lines.push(`Overall Total: ${formatPeso(overall)}`);
-      return lines.join('\n');
+
+      const lines = [
+        `📋 Billing Report — ${personName}`,
+        `Filter: ${monthFilter === 'all' ? 'All Months' : monthFilter} • ${bankFilter === 'all' ? 'All Banks' : bankFilter}`,
+        ''
+      ];
+
+      if (!rows.length) {
+        lines.push('No billing items found for this filter.');
+      } else {
+        rows.forEach(r => {
+          const tag = r.status === 'PAID'
+            ? '[PAID]'
+            : r.status === 'PARTIAL'
+              ? `[Paid ${formatPeso(r.paidAmount)} • Rem ${formatPeso(r.remaining)}]`
+              : '[UNPAID]';
+          lines.push(`• ${r.name} — ${formatPeso(r.amount)} ${tag} (${r.bank}, ${formatShortDate(r.date)})`);
+        });
+        lines.push('');
+        lines.push(`Total: ${formatPeso(total)}`);
+        lines.push(`Paid / Advance: ${formatPeso(paid)}`);
+        lines.push(`Remaining to Pay: ${formatPeso(remaining)}`);
+      }
+
+      if (state.profile.bankDetails.trim()) {
+        lines.push('', '💳 Payment Details:', state.profile.bankDetails.trim());
+      }
+
+      return { rows, total, paid, remaining, text: lines.join('\n') };
     }
 
     // ---------------------------------------------------------
@@ -530,405 +762,579 @@
     }
 
     // ---------------------------------------------------------
-    // Render
+    // Render Views
     // ---------------------------------------------------------
-    let showFormulaBreakdown = false;
+    function renderTopNav(remindersCount) {
+      const tabs = [
+        { id: 'budget', label: 'Budget' },
+        { id: 'profile', label: remindersCount > 0 ? `Profile (${remindersCount})` : 'Profile' },
+        { id: 'reports', label: 'Reports' }
+      ];
+
+      const avatar = getAvatarPreset(state.profile.avatarId);
+      return `
+        <header class="flex items-center justify-between gap-3 rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] px-4 py-3 shadow-xs">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="h-10 w-10 shrink-0 overflow-hidden rounded-2xl border border-[#E8DFD1] ${avatar.anim}">
+              ${avatar.svg}
+            </div>
+            <div class="min-w-0">
+              <div class="truncate text-sm font-extrabold tracking-tight text-[#2E2A26]">Semzee Budget</div>
+              <div class="truncate text-[11px] text-[#766B5D]">${escapeHtml(state.profile.name || 'Sem')}’s Workspace</div>
+            </div>
+          </div>
+          <nav class="flex items-center gap-1 rounded-2xl bg-[#F4EFE6] p-1" aria-label="Sections">
+            ${tabs.map(t => `
+              <button
+                type="button"
+                data-tab="${t.id}"
+                class="rounded-xl px-3 py-1.5 text-xs font-semibold transition ${
+                  state.activeTab === t.id
+                    ? 'bg-[#2E2A26] text-[#FFFDF9] shadow-xs'
+                    : 'text-[#6D6255] hover:text-[#2E2A26]'
+                }"
+              >${escapeHtml(t.label)}</button>
+            `).join('')}
+          </nav>
+        </header>
+      `;
+    }
+
+    function renderProfileTab(reminders) {
+      const avatar = getAvatarPreset(state.profile.avatarId);
+
+      const avatarGrid = AVATAR_PRESETS.map(preset => `
+        <button
+          type="button"
+          data-pick-avatar="${escapeHtml(preset.id)}"
+          class="flex flex-col items-center gap-1.5 rounded-2xl border p-2.5 transition ${
+            state.profile.avatarId === preset.id
+              ? 'border-[#5D7A64] bg-[#EEF6F0]'
+              : 'border-[#E8DFD1] bg-white hover:bg-[#FAF6F0]'
+          }"
+        >
+          <div class="h-14 w-14 overflow-hidden rounded-2xl ${preset.anim}">${preset.svg}</div>
+          <span class="text-[11px] font-semibold text-[#2E2A26]">${escapeHtml(preset.label)}</span>
+        </button>
+      `).join('');
+
+      const remindersHtml = reminders.length
+        ? reminders.map(r => `
+            <div class="rounded-2xl border border-[#E7D8B9] bg-[#FFF9EC] p-3.5 space-y-2">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="rounded-full bg-[#EFE3C6] px-2 py-0.5 text-[10px] font-bold text-[#6E5320]">AI Note Tip • ${escapeHtml(r.direction)}</span>
+                  <div class="mt-1 text-sm font-bold text-[#2E2A26]">${escapeHtml(r.title)}</div>
+                  <div class="text-xs text-[#6D6255]">From note: “${escapeHtml(r.line)}”</div>
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-snooze-reminder="${escapeHtml(r.id)}" class="rounded-xl border border-[#DFD5C5] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#5A5045] hover:bg-[#F4EFE6]">Snooze 24h</button>
+                <button type="button" data-dismiss-reminder="${escapeHtml(r.id)}" class="rounded-xl border border-[#F0D8D3] bg-[#FDF6F5] px-2.5 py-1 text-[11px] font-semibold text-[#B55D4C] hover:bg-[#FBE8E4]">Dismiss</button>
+              </div>
+            </div>
+          `).join('')
+        : `<div class="rounded-2xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] p-4 text-center text-xs text-[#766B5D]">No active reminders detected. Write notes like <code class="rounded bg-[#EFE7D8] px-1">Nic borrowed 100 December 1, 2026.</code> to get smart suggestions.</div>`;
+
+      return `
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-4">
+          <div class="flex items-center gap-4">
+            <div class="h-20 w-20 shrink-0 overflow-hidden rounded-3xl border border-[#E8DFD1] ${avatar.anim}">
+              ${avatar.svg}
+            </div>
+            <div class="flex-1 min-w-0 space-y-2">
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div class="sm:col-span-2">
+                  <label class="block text-[11px] font-semibold text-[#766B5D] mb-1">Name</label>
+                  <input id="profile-name" type="text" value="${escapeHtml(state.profile.name)}" placeholder="Your name" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-[#766B5D] mb-1">Age</label>
+                  <input id="profile-age" type="text" value="${escapeHtml(state.profile.age)}" placeholder="e.g. 24" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-xs font-bold text-[#2E2A26] mb-2">Cute Cartoon Avatars (No Upload Needed)</div>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">${avatarGrid}</div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-bold text-[#2E2A26]">Bank Details (Editable &amp; Copyable)</label>
+              <button type="button" id="btn-copy-bank-details" class="rounded-full border border-[#DFD5C5] bg-[#F4EFE6] px-3 py-1 text-[11px] font-semibold text-[#2E2A26] hover:bg-[#E8DFD1]">Copy Details</button>
+            </div>
+            <textarea id="profile-bank-details" rows="3" placeholder="EastWest: 1234... / Maya: 0917..." class="w-full rounded-2xl border border-[#E8DFD1] bg-white p-3 text-xs leading-relaxed"></textarea>
+          </div>
+        </section>
+
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-[#2E2A26]">Notes &amp; AI Reminder Suggestions</h2>
+              <p class="text-xs text-[#766B5D]">Offline rule-based detector for borrowed money, utang, due dates &amp; amounts.</p>
+            </div>
+            <button type="button" id="btn-save-profile" class="rounded-full bg-[#5D7A64] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4B6552]">Save Profile</button>
+          </div>
+
+          <textarea id="profile-notes" rows="4" placeholder="Example: Nic borrowed 100 December 1, 2026." class="w-full rounded-2xl border border-[#E8DFD1] bg-white p-3 text-xs leading-relaxed"></textarea>
+
+          <div class="space-y-2">
+            <div class="text-xs font-bold text-[#2E2A26]">Detected Reminders (${reminders.length})</div>
+            ${remindersHtml}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderReportsTab() {
+      const months = Array.from(new Set(state.billingCards.map(c => formatMonthYear(c.date))));
+      const banks = Array.from(new Set(state.billingCards.map(c => c.bank)));
+      const peopleList = Array.from(new Set([
+        ...state.people,
+        ...state.billingCards.flatMap(c => (c.items || []).map(i => i.person))
+      ]));
+
+      if (!peopleList.includes(reportPerson)) {
+        reportPerson = peopleList[0] || 'Sem';
+      }
+
+      const report = buildPersonReport(reportPerson, reportMonth, reportBank);
+
+      return `
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-[#2E2A26]">Per-Person Billing Report Generator</h2>
+              <p class="text-xs text-[#766B5D]">Pick a person (like Nic) to generate an updated report for Messenger/Viber.</p>
+            </div>
+            <button type="button" id="btn-copy-person-report" class="rounded-full bg-[#2E2A26] px-4 py-2 text-xs font-semibold text-white hover:bg-[#463E36]">Copy Report</button>
+          </div>
+
+          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Person</label>
+              <select id="report-person-select" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs font-semibold">
+                ${peopleList.map(p => `<option value="${escapeHtml(p)}" ${p === reportPerson ? 'selected' : ''}>${escapeHtml(p)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Month</label>
+              <select id="report-month-select" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs font-semibold">
+                <option value="all" ${reportMonth === 'all' ? 'selected' : ''}>All Months</option>
+                ${months.map(m => `<option value="${escapeHtml(m)}" ${m === reportMonth ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Bank</label>
+              <select id="report-bank-select" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs font-semibold">
+                <option value="all" ${reportBank === 'all' ? 'selected' : ''}>All Banks</option>
+                ${banks.map(b => `<option value="${escapeHtml(b)}" ${b === reportBank ? 'selected' : ''}>${escapeHtml(b)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 rounded-2xl bg-[#FAF6F0] p-3 text-center tabular-nums border border-[#E8DFD1]">
+            <div><div class="text-[11px] text-[#766B5D]">Total</div><div class="text-sm font-bold">${escapeHtml(formatPeso(report.total))}</div></div>
+            <div><div class="text-[11px] text-[#766B5D]">Paid</div><div class="text-sm font-bold text-[#5D7A64]">${escapeHtml(formatPeso(report.paid))}</div></div>
+            <div><div class="text-[11px] text-[#766B5D]">Remaining</div><div class="text-sm font-bold text-[#B55D4C]">${escapeHtml(formatPeso(report.remaining))}</div></div>
+          </div>
+
+          <textarea id="report-output-textarea" readonly rows="11" class="w-full rounded-2xl border border-[#E8DFD1] bg-white p-3.5 text-xs leading-relaxed text-[#2E2A26] tabular-nums">${escapeHtml(report.text)}</textarea>
+        </section>
+      `;
+    }
+
+    function renderBudgetTab() {
+      const semBills = getSemBillsSummary();
+      const formulaCalc = computeFormulaBalance(semBills.remaining);
+      const formulaText = getFormulaString();
+      const isResetEmpty = localStorage.getItem(RESET_FLAG_KEY) === '1' && state.accounts.length === 0 && state.billingCards.length === 0;
+
+      const cutoffButtons = [
+        { key: 'all', label: 'All Month' },
+        { key: '1-15', label: '1–15 Cut-off' },
+        { key: '16-end', label: '16–End Cut-off' }
+      ].map(btn => `
+        <button
+          type="button"
+          data-cutoff="${btn.key}"
+          class="rounded-full px-3 py-1 text-xs font-medium transition ${
+            state.cutoffFilter === btn.key
+              ? 'bg-[#2E2A26] text-[#FFFDF9]'
+              : 'bg-[#F4EFE6] text-[#6D6255] hover:bg-[#E8DFD1]'
+          }"
+        >${btn.label}</button>
+      `).join('');
+
+      const breakdownRows = formulaCalc.terms.map(t => `
+        <div class="flex items-center justify-between text-xs">
+          <span class="text-[#6D6255]">${t.sign === '+' ? '+' : '−'} ${escapeHtml(t.acc.name)}</span>
+          <span class="font-semibold tabular-nums ${t.sign === '+' ? 'text-[#2E2A26]' : 'text-[#B55D4C]'}">${escapeHtml(formatPeso(t.acc.balance))}</span>
+        </div>
+      `).join('');
+
+      const topCardHtml = `
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs sm:p-6">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#E8DFD1] bg-[#F4EFE6] text-2xl" aria-hidden="true">💵</div>
+              <div>
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-[#766B5D]">My Remaining Money</p>
+                <h1 class="text-3xl font-extrabold tracking-tight tabular-nums text-[#2E2A26] sm:text-4xl">
+                  ${escapeHtml(formatPeso(formulaCalc.total))}
+                </h1>
+              </div>
+            </div>
+            <button type="button" id="btn-open-formula" class="rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-3.5 py-2 text-xs font-semibold text-[#2E2A26] hover:bg-[#F4EFE6] transition">
+              ⚙ Customize Formula
+            </button>
+          </div>
+
+          <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FAF6F0] border border-[#E8DFD1] px-3.5 py-2.5 text-xs text-[#5D5347]">
+            <div class="truncate font-medium"><span class="text-[#766B5D]">Formula:</span> ${escapeHtml(formulaText)}</div>
+            <button type="button" id="btn-toggle-breakdown" class="shrink-0 font-semibold text-[#5D7A64] underline underline-offset-2">
+              ${showFormulaBreakdown ? 'Hide math' : 'Math breakdown'}
+            </button>
+          </div>
+
+          ${showFormulaBreakdown ? `
+            <div class="mt-3 space-y-1.5 rounded-2xl border border-[#E8DFD1] bg-white p-3.5">
+              ${breakdownRows || '<div class="text-xs text-[#766B5D]">No bank cards toggled ON.</div>'}
+              ${state.formula.subtractUnpaidSemBills ? `
+                <div class="flex items-center justify-between text-xs border-t border-[#F0E9DE] pt-1.5">
+                  <span class="text-[#6D6255]">− Sem's Unpaid Bills</span>
+                  <span class="font-semibold tabular-nums text-[#B55D4C]">${escapeHtml(formatPeso(semBills.remaining))}</span>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+
+          <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5">${cutoffButtons}</div>
+            <button type="button" id="btn-manage-people" class="rounded-full border border-[#E8DFD1] bg-white px-3 py-1 text-xs font-medium text-[#2E2A26] hover:bg-[#FAF6F0]">
+              👥 People (${state.people.length})
+            </button>
+          </div>
+        </section>
+      `;
+
+      const accountCardsHtml = state.accounts.map(acc => {
+        const sign = state.formula.signs[acc.id] || 'off';
+        const signBadge = sign === '+'
+          ? `<span class="rounded-full bg-[#E5F1E7] px-2 py-0.5 text-[10px] font-bold text-[#356342]">+ Formula</span>`
+          : sign === '-'
+            ? `<span class="rounded-full bg-[#FBEAE7] px-2 py-0.5 text-[10px] font-bold text-[#9C3F2E]">− Formula</span>`
+            : `<span class="rounded-full bg-[#F4EFE6] px-2 py-0.5 text-[10px] font-medium text-[#766B5D]">Off</span>`;
+
+        return `
+          <div class="rounded-2xl border border-[#E8DFD1] bg-white p-4 flex flex-col justify-between gap-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <h3 class="truncate text-sm font-bold text-[#2E2A26]">${escapeHtml(acc.name)}</h3>
+                  ${signBadge}
+                </div>
+                <p class="text-[11px] text-[#766B5D]">${escapeHtml(acc.role)} • ${escapeHtml(formatShortDate(acc.updatedAt?.slice(0, 10) || todayISO()))}</p>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-edit-account="${escapeHtml(acc.id)}" class="rounded-lg border border-[#E8DFD1] bg-[#FFFDF9] px-2 py-1 text-[11px] font-medium text-[#5A5045] hover:bg-[#F4EFE6]">Edit</button>
+                <button type="button" data-delete-account="${escapeHtml(acc.id)}" aria-label="Delete account" class="rounded-lg border border-[#F0D8D3] bg-[#FDF6F5] px-2 py-1 text-[11px] font-medium text-[#B55D4C] hover:bg-[#FBE8E4]">×</button>
+              </div>
+            </div>
+            <div class="text-2xl font-extrabold tabular-nums text-[#2E2A26]">${escapeHtml(formatPeso(acc.balance))}</div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" data-tx-account="${escapeHtml(acc.id)}::add" class="flex-1 rounded-xl bg-[#EEF6F0] px-2.5 py-2 text-xs font-semibold text-[#2D5A3B] hover:bg-[#DFF0E4]">+ Add</button>
+              <button type="button" data-tx-account="${escapeHtml(acc.id)}::minus" class="flex-1 rounded-xl bg-[#FDF0ED] px-2.5 py-2 text-xs font-semibold text-[#9E3F2F] hover:bg-[#FAE0DA]">− Minus</button>
+              <button type="button" data-save-to-savings="${escapeHtml(acc.id)}" class="rounded-xl border border-[#E8DFD1] bg-[#FAF6F0] px-2.5 py-2 text-xs font-semibold text-[#5A5045] hover:bg-[#EFE7D8]">🏦 Save</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const accountsSectionHtml = `
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-[#2E2A26]">My Accounts &amp; Banks</h2>
+              <p class="text-xs text-[#766B5D]">Add, edit, or delete any bank/wallet card.</p>
+            </div>
+            <button type="button" id="btn-add-account" class="rounded-full bg-[#2E2A26] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#463E36]">+ Add Card</button>
+          </div>
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            ${accountCardsHtml || '<div class="col-span-full rounded-2xl border border-dashed border-[#E8DFD1] p-6 text-center text-xs text-[#766B5D]">No bank cards yet. Tap <strong>+ Add Card</strong>.</div>'}
+          </div>
+        </section>
+      `;
+
+      const semEntriesHtml = semBills.entries.length
+        ? semBills.entries.map(({ card, item, date, amount, remaining }) => {
+            const paid = isItemFullyPaid(item);
+            return `
+              <div class="flex items-center justify-between gap-3 rounded-xl border border-[#E8DFD1] bg-white px-3.5 py-2.5 text-xs">
+                <div class="min-w-0">
+                  <div class="font-semibold ${paid ? 'line-through text-[#8C8275]' : 'text-[#2E2A26]'} truncate">${escapeHtml(item.name)}</div>
+                  <div class="text-[11px] text-[#766B5D]">${escapeHtml(card.bank)} • 📅 ${escapeHtml(formatShortDate(date))} • ${escapeHtml(getCutoffLabel(date))}</div>
+                </div>
+                <div class="text-right shrink-0 tabular-nums">
+                  <div class="font-bold text-[#2E2A26]">${escapeHtml(formatPeso(amount))}</div>
+                  <div class="text-[10px] ${paid ? 'text-[#5D7A64]' : 'text-[#B55D4C]'}">${paid ? 'Paid' : `Rem ${escapeHtml(formatPeso(remaining))}`}</div>
+                </div>
+              </div>
+            `;
+          }).join('')
+        : `<div class="rounded-xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] p-4 text-center text-xs text-[#766B5D]">No bills under <strong>Sem ★</strong> for this cut-off filter.</div>`;
+
+      const semBillsSectionHtml = `
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-[#2E2A26]">Need to Pay — Sem ★</h2>
+              <p class="text-xs text-[#766B5D]">Auto-synced from every billing card under your name.</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs tabular-nums">
+              <span class="rounded-full bg-[#F4EFE6] px-3 py-1 font-semibold">Total ${escapeHtml(formatPeso(semBills.total))}</span>
+              <span class="rounded-full bg-[#FBEAE7] px-3 py-1 font-semibold text-[#9C3F2E]">Rem ${escapeHtml(formatPeso(semBills.remaining))}</span>
+            </div>
+          </div>
+          <div class="space-y-2 max-h-60 overflow-y-auto">${semEntriesHtml}</div>
+        </section>
+      `;
+
+      const rawPreview = parseRawBilling(state.rawBillingDraft, state.rawBillingDate);
+      const rawGrouped = {};
+      rawPreview.parsed.forEach(p => {
+        if (!rawGrouped[p.person]) rawGrouped[p.person] = [];
+        rawGrouped[p.person].push(p);
+      });
+      const rawPreviewChips = Object.entries(rawGrouped).map(([person, items]) => {
+        const sum = items.reduce((s, x) => s + x.amount, 0);
+        return `<span class="rounded-full border border-[#E8DFD1] bg-white px-2.5 py-1 text-[11px] font-semibold tabular-nums">${escapeHtml(person)}${person.toLowerCase() === 'sem' ? ' ★' : ''}: ${escapeHtml(formatPeso(sum))} (${items.length})</span>`;
+      }).join('');
+
+      const autoSortSectionHtml = `
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-[#2E2A26]">⚡ Auto-Sort Raw Billing Board</h2>
+              <p class="text-xs text-[#766B5D]">Paste lines like <code class="rounded bg-[#F4EFE6] px-1 py-0.5">sem-cardboard-200</code> to auto-group &amp; generate a card.</p>
+            </div>
+            <button type="button" id="btn-load-raw-example" class="rounded-full border border-[#E8DFD1] bg-white px-3 py-1 text-xs font-medium text-[#5A5045] hover:bg-[#F4EFE6]">Load Example</button>
+          </div>
+
+          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Bank / Biller</label>
+              <input id="raw-bank-input" type="text" value="${escapeHtml(state.rawBillingBank)}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Specific Billing Date</label>
+              <input id="raw-date-input" type="date" value="${escapeHtml(state.rawBillingDate)}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Detected Cut-off</label>
+              <div class="flex h-[34px] items-center rounded-xl border border-[#E8DFD1] bg-[#F4EFE6] px-3 text-xs font-semibold text-[#5A5045]">
+                ${escapeHtml(getCutoffLabel(state.rawBillingDate))}
+              </div>
+            </div>
+          </div>
+
+          <textarea id="raw-billing-textarea" rows="4" class="w-full rounded-2xl border border-[#E8DFD1] bg-white p-3 text-xs leading-relaxed">${escapeHtml(state.rawBillingDraft)}</textarea>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap gap-1.5">${rawPreviewChips || '<span class="text-xs text-[#766B5D]">No valid lines yet.</span>'}</div>
+            <button type="button" id="btn-generate-raw-card" class="rounded-full bg-[#5D7A64] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4B6552]">Generate &amp; Save Card</button>
+          </div>
+
+          ${rawPreview.errors.length ? `
+            <div class="rounded-xl border border-[#F0D8D3] bg-[#FDF6F5] px-3 py-2 text-[11px] text-[#9C3F2E]">
+              ${rawPreview.errors.map(e => `<div>• ${escapeHtml(e)}</div>`).join('')}
+            </div>
+          ` : ''}
+        </section>
+      `;
+
+      const cardsByMonth = {};
+      state.billingCards.forEach(card => {
+        const monthLabel = formatMonthYear(card.date);
+        if (!cardsByMonth[monthLabel]) cardsByMonth[monthLabel] = [];
+        cardsByMonth[monthLabel].push(card);
+      });
+
+      const monthSectionsHtml = Object.entries(cardsByMonth).map(([monthLabel, cards]) => {
+        const cardsHtml = cards.map(card => {
+          const grouped = {};
+          (card.items || []).forEach(it => {
+            const p = it.person || 'Sem';
+            if (!grouped[p]) grouped[p] = [];
+            grouped[p].push(it);
+          });
+
+          const peopleHtml = Object.entries(grouped).map(([personName, items]) => {
+            const isSem = personName.toLowerCase() === 'sem';
+            const personTotal = items.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+            const personRemaining = items.reduce((s, x) => s + getItemRemaining(x), 0);
+            const allPaid = items.every(x => isItemFullyPaid(x));
+
+            const itemsHtml = items.map(item => {
+              const paidAmt = getItemPaidAmount(item);
+              const remAmt = getItemRemaining(item);
+              const fullyPaid = isItemFullyPaid(item);
+              const isPartial = !fullyPaid && paidAmt > 0;
+              const itemDate = item.date || card.date;
+
+              return `
+                <div class="flex items-start justify-between gap-3 rounded-xl border ${
+                  fullyPaid ? 'border-[#D6DFD7] bg-[#F4F8F5]/80' : 'border-[#E8DFD1] bg-white'
+                } px-3.5 py-3">
+                  <label class="flex flex-1 cursor-pointer items-start gap-3 min-w-0">
+                    <input type="checkbox" data-toggle-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" ${fullyPaid ? 'checked' : ''} class="mt-1 h-4 w-4 accent-[#5D7A64] cursor-pointer" />
+                    <div class="min-w-0 flex-1">
+                      <div class="text-sm font-medium break-words ${fullyPaid ? 'line-through text-[#8C8275]' : 'text-[#2E2A26]'}">${escapeHtml(item.name)}</div>
+                      <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#766B5D]">
+                        <span>📅 ${escapeHtml(formatShortDate(itemDate))}</span>
+                        <span>•</span>
+                        <span class="rounded-full bg-[#F4EFE6] px-2 py-0.5 text-[10px] font-medium">${escapeHtml(getCutoffLabel(itemDate))}</span>
+                        ${isPartial ? `<span class="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-semibold text-[#92400E]">Rem ${escapeHtml(formatPeso(remAmt))}</span>` : ''}
+                      </div>
+                    </div>
+                  </label>
+                  <div class="flex shrink-0 flex-col items-end gap-1.5">
+                    <div class="text-sm font-semibold tabular-nums ${fullyPaid ? 'text-[#5D7A64]' : 'text-[#2E2A26]'}">${escapeHtml(formatPeso(item.amount))}</div>
+                    <div class="flex items-center gap-1">
+                      ${!fullyPaid
+                        ? `<button type="button" data-partial-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-2.5 py-0.5 text-[11px] font-medium text-[#5A5045] hover:bg-[#F4EFE6]">${isPartial ? 'Pay Rem' : 'Partial'}</button>`
+                        : `<button type="button" data-reset-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-full border border-[#D6DFD7] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#5D7A64] hover:bg-[#F4F8F5]">Undo</button>`
+                      }
+                      <button type="button" data-delete-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-full px-1.5 py-0.5 text-[11px] text-[#A39686] hover:bg-[#FDF2F0] hover:text-[#B55D4C]">×</button>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('');
+
+            return `
+              <div class="rounded-2xl border border-[#E8DFD1] bg-[#FFFDF9] p-3.5 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-sm font-bold text-[#2E2A26]">${escapeHtml(personName)}${isSem ? ' ★' : ''}</span>
+                    <span class="rounded-full bg-[#F4EFE6] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums">Total ${escapeHtml(formatPeso(personTotal))}</span>
+                    ${personRemaining > 0
+                      ? `<span class="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#92400E]">Rem ${escapeHtml(formatPeso(personRemaining))}</span>`
+                      : `<span class="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-semibold text-[#166534]">Paid</span>`
+                    }
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <button type="button" data-report-person="${escapeHtml(personName)}" class="text-xs font-semibold text-[#5A5045] underline underline-offset-2">Report</button>
+                    <button type="button" data-mark-person-paid="${escapeHtml(card.id)}::${escapeHtml(personName)}" class="text-xs font-medium text-[#5D7A64] underline underline-offset-2">${allPaid ? 'Unmark All' : 'Mark All Paid'}</button>
+                  </div>
+                </div>
+                <div class="space-y-2">${itemsHtml}</div>
+              </div>
+            `;
+          }).join('');
+
+          const cardTotal = (card.items || []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
+          const semTotal = (card.items || []).filter(x => String(x.person).toLowerCase() === 'sem').reduce((s, x) => s + (Number(x.amount) || 0), 0);
+          const othersTotal = cardTotal - semTotal;
+
+          return `
+            <div class="rounded-3xl border border-[#E8DFD1] bg-white p-4 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0E9DE] pb-3">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-base font-bold text-[#2E2A26]">${escapeHtml(card.bank)}</h3>
+                  <span class="text-xs text-[#766B5D]">📅 ${escapeHtml(formatShortDate(card.date))}</span>
+                  <span class="rounded-full bg-[#F4EFE6] px-2.5 py-0.5 text-[11px] font-medium">${escapeHtml(getCutoffLabel(card.date))}</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" data-edit-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] px-2.5 py-1 text-xs font-medium hover:bg-[#F4EFE6]">Edit</button>
+                  <button type="button" data-delete-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#F0D8D3] bg-[#FDF6F5] px-2.5 py-1 text-xs font-medium text-[#B55D4C] hover:bg-[#FBE8E4]">Delete</button>
+                </div>
+              </div>
+
+              <div class="space-y-2.5">${peopleHtml || '<div class="text-xs text-[#766B5D] py-2">No items in this card yet.</div>'}</div>
+              <button type="button" data-add-item-card="${escapeHtml(card.id)}" class="w-full rounded-2xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] py-2.5 text-xs font-semibold text-[#5A5045] hover:bg-[#F4EFE6]">+ Add Item</button>
+
+              <div class="grid grid-cols-3 gap-2 rounded-2xl bg-[#FAF6F0] p-3 text-center tabular-nums">
+                <div><div class="text-[11px] text-[#766B5D]">Sem ★</div><div class="text-xs font-bold">${escapeHtml(formatPeso(semTotal))}</div></div>
+                <div><div class="text-[11px] text-[#766B5D]">Others</div><div class="text-xs font-bold">${escapeHtml(formatPeso(othersTotal))}</div></div>
+                <div><div class="text-[11px] text-[#766B5D]">Overall</div><div class="text-xs font-bold">${escapeHtml(formatPeso(cardTotal))}</div></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="space-y-3">
+            <div class="text-xs font-bold uppercase tracking-wider text-[#766B5D] px-1">${escapeHtml(monthLabel)}</div>
+            ${cardsHtml}
+          </div>
+        `;
+      }).join('');
+
+      const billingCardsSectionHtml = `
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-base font-bold text-[#2E2A26]">Bank Billing Cards</h2>
+              <p class="text-xs text-[#766B5D]">Grouped by month with per-person totals &amp; partial payments.</p>
+            </div>
+            <button type="button" id="btn-add-billing-card" class="rounded-full bg-[#2E2A26] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#463E36]">+ Bank Card</button>
+          </div>
+          <div class="space-y-5">${monthSectionsHtml || '<div class="rounded-2xl border border-dashed border-[#E8DFD1] p-6 text-center text-xs text-[#766B5D]">No billing cards yet.</div>'}</div>
+        </section>
+      `;
+
+      const backupSectionHtml = `
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[#766B5D]">Backup &amp; Data Controls</div>
+          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            <button type="button" id="btn-export-json" class="rounded-2xl border border-[#E8DFD1] bg-[#F4EFE6] py-2.5 text-xs font-semibold hover:bg-[#E8DFD1]">Export JSON</button>
+            <button type="button" id="btn-import-json" class="rounded-2xl border border-[#E8DFD1] bg-[#F4EFE6] py-2.5 text-xs font-semibold hover:bg-[#E8DFD1]">Import JSON</button>
+            ${isResetEmpty
+              ? `<button type="button" id="btn-restore-demo" class="rounded-2xl border border-[#B9D2BF] bg-[#EEF6F0] py-2.5 text-xs font-semibold text-[#264B31] hover:bg-[#DFF0E4]">Restore Demo</button>`
+              : `<button type="button" id="btn-reset-demo" class="rounded-2xl border border-[#F0D8D3] bg-[#FDF6F5] py-2.5 text-xs font-semibold text-[#B55D4C] hover:bg-[#FBE8E4]">Reset Demo</button>`
+            }
+          </div>
+        </section>
+      `;
+
+      return [topCardHtml, accountsSectionHtml, semBillsSectionHtml, autoSortSectionHtml, billingCardsSectionHtml, backupSectionHtml].join('');
+    }
 
     function renderApp() {
       const root = $('app');
       if (!root) return;
 
       try {
-        const semBills = getSemBillsSummary();
-        const formulaCalc = computeFormulaBalance(semBills.remaining);
-        const formulaText = getFormulaString();
+        const reminders = extractNoteReminders(
+          state.profile.notes,
+          state.profile.dismissedReminders,
+          state.profile.snoozedReminders
+        );
 
-        const cutoffButtons = [
-          { key: 'all', label: 'All Month' },
-          { key: '1-15', label: '1–15 Cut-off' },
-          { key: '16-end', label: '16–End Cut-off' }
-        ].map(btn => `
-          <button
-            type="button"
-            data-cutoff="${btn.key}"
-            class="rounded-full px-3 py-1 text-xs font-medium transition ${
-              state.cutoffFilter === btn.key
-                ? 'bg-[#2f2923] text-[#fcfaf6]'
-                : 'bg-[#f1ebe1] text-[#6d6255] hover:bg-[#e6ddd0]'
-            }"
-          >${btn.label}</button>
-        `).join('');
+        const navHtml = renderTopNav(reminders.length);
+        const bodyHtml = state.activeTab === 'profile'
+          ? renderProfileTab(reminders)
+          : state.activeTab === 'reports'
+            ? renderReportsTab()
+            : renderBudgetTab();
 
-        const breakdownRows = formulaCalc.terms.map(t => `
-          <div class="flex items-center justify-between text-xs">
-            <span class="text-[#6d6255]">${t.sign === '+' ? '+' : '−'} ${escapeHtml(t.acc.name)}</span>
-            <span class="font-semibold tabular-nums ${t.sign === '+' ? 'text-[#2f2923]' : 'text-[#b55d4c]'}">${escapeHtml(formatPeso(t.acc.balance))}</span>
-          </div>
-        `).join('');
-
-        const topCardHtml = `
-          <section class="rounded-3xl border border-[#e5dccd] bg-[#fcfaf6] p-5 shadow-sm sm:p-6">
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div class="flex items-center gap-3">
-                <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#dfd4c2] bg-[#efe7d8] text-2xl shadow-inner" aria-hidden="true">
-                  💵
-                </div>
-                <div>
-                  <p class="text-[11px] font-semibold uppercase tracking-wider text-[#877b6c]">My Remaining Money</p>
-                  <h1 class="text-3xl font-extrabold tracking-tight tabular-nums text-[#2f2923] sm:text-4xl">
-                    ${escapeHtml(formatPeso(formulaCalc.total))}
-                  </h1>
-                </div>
-              </div>
-              <button
-                type="button"
-                id="btn-open-formula"
-                class="rounded-full border border-[#dfd5c5] bg-[#f5efe5] px-3.5 py-2 text-xs font-semibold text-[#3f3830] hover:bg-[#ebe2d3] transition"
-              >
-                ⚙ Customize Formula
-              </button>
-            </div>
-
-            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#f5efe5] px-3.5 py-2.5 text-xs text-[#5d5347]">
-              <div class="truncate font-medium">
-                <span class="text-[#877b6c]">Formula:</span> ${escapeHtml(formulaText)}
-              </div>
-              <button
-                type="button"
-                id="btn-toggle-breakdown"
-                class="shrink-0 font-semibold text-[#5d7a64] underline underline-offset-2"
-              >
-                ${showFormulaBreakdown ? 'Hide math' : 'Math breakdown'}
-              </button>
-            </div>
-
-            ${showFormulaBreakdown ? `
-              <div class="mt-3 space-y-1.5 rounded-2xl border border-[#e8dfd2] bg-white p-3.5">
-                ${breakdownRows || '<div class="text-xs text-[#877b6c]">No bank cards toggled ON.</div>'}
-                ${state.formula.subtractUnpaidSemBills ? `
-                  <div class="flex items-center justify-between text-xs border-t border-[#f0e9de] pt-1.5">
-                    <span class="text-[#6d6255]">− Sem's Unpaid Bills (${state.cutoffFilter === 'all' ? 'All Month' : state.cutoffFilter})</span>
-                    <span class="font-semibold tabular-nums text-[#b55d4c]">${escapeHtml(formatPeso(semBills.remaining))}</span>
-                  </div>
-                ` : ''}
-              </div>
-            ` : ''}
-
-            <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap items-center gap-1.5">${cutoffButtons}</div>
-              <button type="button" id="btn-manage-people" class="rounded-full border border-[#dfd5c5] bg-white px-3 py-1 text-xs font-medium text-[#4d443a] hover:bg-[#f5efe5]">
-                👥 People (${state.people.length})
-              </button>
-            </div>
-          </section>
-        `;
-
-        const accountCardsHtml = state.accounts.map(acc => {
-          const sign = state.formula.signs[acc.id] || 'off';
-          const signBadge =
-            sign === '+'
-              ? `<span class="rounded-full bg-[#e5f1e7] px-2 py-0.5 text-[10px] font-bold text-[#356342]">+ Formula</span>`
-              : sign === '-'
-                ? `<span class="rounded-full bg-[#fbeae7] px-2 py-0.5 text-[10px] font-bold text-[#9c3f2e]">− Formula</span>`
-                : `<span class="rounded-full bg-[#f1ebe1] px-2 py-0.5 text-[10px] font-medium text-[#7b7062]">Off</span>`;
-
-          return `
-            <div class="rounded-2xl border border-[#e7dfd2] bg-white p-4 shadow-xs flex flex-col justify-between gap-3">
-              <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <h3 class="truncate text-sm font-bold text-[#2f2923]">${escapeHtml(acc.name)}</h3>
-                    ${signBadge}
-                  </div>
-                  <p class="text-[11px] text-[#877b6c]">${escapeHtml(acc.role)} • Updated ${escapeHtml(formatShortDate(acc.updatedAt?.slice(0, 10) || todayISO()))}</p>
-                </div>
-                <div class="flex items-center gap-1 shrink-0">
-                  <button type="button" data-edit-account="${escapeHtml(acc.id)}" class="rounded-lg border border-[#e5dccd] bg-[#fcfaf6] px-2 py-1 text-[11px] font-medium text-[#5a5045] hover:bg-[#f1ebe1]">Edit</button>
-                  <button type="button" data-delete-account="${escapeHtml(acc.id)}" aria-label="Delete account" class="rounded-lg border border-[#f0d8d3] bg-[#fdf6f5] px-2 py-1 text-[11px] font-medium text-[#b55d4c] hover:bg-[#fbe8e4]">×</button>
-                </div>
-              </div>
-
-              <div class="text-2xl font-extrabold tabular-nums text-[#2f2923]">
-                ${escapeHtml(formatPeso(acc.balance))}
-              </div>
-
-              <div class="flex flex-wrap items-center gap-1.5 pt-1">
-                <button type="button" data-tx-account="${escapeHtml(acc.id)}::add" class="flex-1 rounded-xl bg-[#eef6f0] px-2.5 py-2 text-xs font-semibold text-[#2d5a3b] hover:bg-[#dff0e4] transition">+ Add</button>
-                <button type="button" data-tx-account="${escapeHtml(acc.id)}::minus" class="flex-1 rounded-xl bg-[#fdf0ed] px-2.5 py-2 text-xs font-semibold text-[#9e3f2f] hover:bg-[#fae0da] transition">− Minus</button>
-                <button type="button" data-save-to-savings="${escapeHtml(acc.id)}" class="rounded-xl border border-[#dfd5c5] bg-[#faf6f0] px-2.5 py-2 text-xs font-semibold text-[#5a5045] hover:bg-[#efe7d8] transition">🏦 Save</button>
-              </div>
-            </div>
-          `;
-        }).join('');
-
-        const accountsSectionHtml = `
-          <section class="rounded-3xl border border-[#e5dccd] bg-[#fcfaf6] p-5 shadow-sm space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 class="text-base font-bold text-[#2f2923]">My Accounts &amp; Banks</h2>
-                <p class="text-xs text-[#766b5d]">Add, rename, edit, or delete any bank/wallet card.</p>
-              </div>
-              <button type="button" id="btn-add-account" class="rounded-full bg-[#2f2923] px-3.5 py-2 text-xs font-semibold text-[#fcfaf6] hover:bg-[#463e36] transition">+ Add Card</button>
-            </div>
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              ${accountCardsHtml || '<div class="col-span-full rounded-2xl border border-dashed border-[#d8cebe] p-6 text-center text-xs text-[#766b5d]">No bank cards yet. Tap <strong>+ Add Card</strong>.</div>'}
-            </div>
-          </section>
-        `;
-
-        const semEntriesHtml = semBills.entries.length
-          ? semBills.entries.map(({ card, item, date, amount, remaining }) => {
-              const paid = isItemFullyPaid(item);
-              return `
-                <div class="flex items-center justify-between gap-3 rounded-xl border border-[#e8dfd2] bg-white px-3.5 py-2.5 text-xs">
-                  <div class="min-w-0">
-                    <div class="font-semibold ${paid ? 'line-through text-[#8c8275]' : 'text-[#2f2923]'} truncate">${escapeHtml(item.name)}</div>
-                    <div class="text-[11px] text-[#7c7265]">${escapeHtml(card.bank)} • 📅 ${escapeHtml(formatShortDate(date))} • ${escapeHtml(getCutoffLabel(date))}</div>
-                  </div>
-                  <div class="text-right shrink-0 tabular-nums">
-                    <div class="font-bold text-[#2f2923]">${escapeHtml(formatPeso(amount))}</div>
-                    <div class="text-[10px] ${paid ? 'text-[#5d7a64]' : 'text-[#b55d4c]'}">${paid ? 'Paid' : `Rem ${escapeHtml(formatPeso(remaining))}`}</div>
-                  </div>
-                </div>
-              `;
-            }).join('')
-          : `<div class="rounded-xl border border-dashed border-[#dfd5c5] bg-[#faf6f0] p-4 text-center text-xs text-[#7c7265]">No bills under <strong>Sem ★</strong> for this cut-off filter.</div>`;
-
-        const semBillsSectionHtml = `
-          <section class="rounded-3xl border border-[#e5dccd] bg-[#fcfaf6] p-5 shadow-sm space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 class="text-base font-bold text-[#2f2923]">Need to Pay — Sem ★</h2>
-                <p class="text-xs text-[#766b5d]">Auto-synced from every billing card under your name.</p>
-              </div>
-              <div class="flex items-center gap-2 text-xs tabular-nums">
-                <span class="rounded-full bg-[#f3ede3] px-3 py-1 font-semibold text-[#3f3830]">Total ${escapeHtml(formatPeso(semBills.total))}</span>
-                <span class="rounded-full bg-[#fbeae7] px-3 py-1 font-semibold text-[#9c3f2e]">Rem ${escapeHtml(formatPeso(semBills.remaining))}</span>
-              </div>
-            </div>
-            <div class="space-y-2 max-h-60 overflow-y-auto pr-0.5">${semEntriesHtml}</div>
-          </section>
-        `;
-
-        const rawPreview = parseRawBilling(state.rawBillingDraft, state.rawBillingDate);
-        const rawGrouped = {};
-        rawPreview.parsed.forEach(p => {
-          if (!rawGrouped[p.person]) rawGrouped[p.person] = [];
-          rawGrouped[p.person].push(p);
-        });
-
-        const rawPreviewChips = Object.entries(rawGrouped).map(([person, items]) => {
-          const sum = items.reduce((s, x) => s + x.amount, 0);
-          return `<span class="rounded-full border border-[#dfd5c5] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#3f3830] tabular-nums">${escapeHtml(person)}${person.toLowerCase() === 'sem' ? ' ★' : ''}: ${escapeHtml(formatPeso(sum))} (${items.length})</span>`;
-        }).join('');
-
-        const autoSortSectionHtml = `
-          <section class="rounded-3xl border border-[#e5dccd] bg-[#fcfaf6] p-5 shadow-sm space-y-3.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 class="text-base font-bold text-[#2f2923]">⚡ Auto-Sort Raw Billing Board</h2>
-                <p class="text-xs text-[#766b5d]">Paste lines like <code class="rounded bg-[#efe7d8] px-1 py-0.5">sem-cardboard-200</code> to auto-group &amp; generate a card.</p>
-              </div>
-              <button type="button" id="btn-load-raw-example" class="rounded-full border border-[#dfd5c5] bg-white px-3 py-1 text-xs font-medium text-[#5a5045] hover:bg-[#f1ebe1]">Load Example</button>
-            </div>
-
-            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <div>
-                <label class="block text-[11px] font-semibold text-[#6d6255] mb-1">Bank / Biller</label>
-                <input id="raw-bank-input" type="text" value="${escapeHtml(state.rawBillingBank)}" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-xs text-[#2f2923] focus:border-[#5d7a64] focus:outline-none" />
-              </div>
-              <div>
-                <label class="block text-[11px] font-semibold text-[#6d6255] mb-1">Specific Billing Date</label>
-                <input id="raw-date-input" type="date" value="${escapeHtml(state.rawBillingDate)}" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-xs text-[#2f2923] focus:border-[#5d7a64] focus:outline-none" />
-              </div>
-              <div>
-                <label class="block text-[11px] font-semibold text-[#6d6255] mb-1">Detected Cut-off</label>
-                <div class="flex h-[34px] items-center rounded-xl border border-[#e7dfd2] bg-[#f4eee4] px-3 text-xs font-semibold text-[#5a5045]">
-                  ${escapeHtml(getCutoffLabel(state.rawBillingDate))}
-                </div>
-              </div>
-            </div>
-
-            <textarea id="raw-billing-textarea" rows="4" class="w-full rounded-2xl border border-[#dfd5c5] bg-white p-3 text-xs leading-relaxed text-[#2f2923] focus:border-[#5d7a64] focus:outline-none">${escapeHtml(state.rawBillingDraft)}</textarea>
-
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div class="flex flex-wrap gap-1.5">${rawPreviewChips || '<span class="text-xs text-[#877b6c]">No valid lines yet.</span>'}</div>
-              <button type="button" id="btn-generate-raw-card" class="rounded-full bg-[#5d7a64] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4b6552] transition">Generate &amp; Save Card</button>
-            </div>
-
-            ${rawPreview.errors.length ? `
-              <div class="rounded-xl border border-[#f0d8d3] bg-[#fdf6f5] px-3 py-2 text-[11px] text-[#9c3f2e]">
-                ${rawPreview.errors.map(e => `<div>• ${escapeHtml(e)}</div>`).join('')}
-              </div>
-            ` : ''}
-          </section>
-        `;
-
-        const cardsByMonth = {};
-        state.billingCards.forEach(card => {
-          const monthLabel = formatMonthYear(card.date);
-          if (!cardsByMonth[monthLabel]) cardsByMonth[monthLabel] = [];
-          cardsByMonth[monthLabel].push(card);
-        });
-
-        const monthSectionsHtml = Object.entries(cardsByMonth).map(([monthLabel, cards]) => {
-          const cardsHtml = cards.map(card => {
-            const grouped = {};
-            (card.items || []).forEach(it => {
-              const p = it.person || 'Sem';
-              if (!grouped[p]) grouped[p] = [];
-              grouped[p].push(it);
-            });
-
-            const peopleHtml = Object.entries(grouped).map(([personName, items]) => {
-              const isSem = personName.toLowerCase() === 'sem';
-              const personTotal = items.reduce((s, x) => s + (Number(x.amount) || 0), 0);
-              const personRemaining = items.reduce((s, x) => s + getItemRemaining(x), 0);
-              const allPaid = items.every(x => isItemFullyPaid(x));
-
-              const itemsHtml = items.map(item => {
-                const paidAmt = getItemPaidAmount(item);
-                const remAmt = getItemRemaining(item);
-                const fullyPaid = isItemFullyPaid(item);
-                const isPartial = !fullyPaid && paidAmt > 0;
-                const itemDate = item.date || card.date;
-
-                return `
-                  <div class="flex items-start justify-between gap-3 rounded-xl border ${
-                    fullyPaid ? 'border-[#d6dfd7] bg-[#f4f8f5]/80' : 'border-[#e7dfd2] bg-white'
-                  } px-3.5 py-3">
-                    <label class="flex flex-1 cursor-pointer items-start gap-3 min-w-0">
-                      <input type="checkbox" data-toggle-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" ${fullyPaid ? 'checked' : ''} class="mt-1 h-4 w-4 rounded border-[#cbbda8] accent-[#5d7a64] cursor-pointer" />
-                      <div class="min-w-0 flex-1">
-                        <div class="text-sm font-medium break-words ${fullyPaid ? 'line-through text-[#8c8275]' : 'text-[#3f3830]'}">${escapeHtml(item.name)}</div>
-                        <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#7c7265]">
-                          <span>📅 ${escapeHtml(formatShortDate(itemDate))}</span>
-                          <span>•</span>
-                          <span class="rounded-full bg-[#f4eee4] px-2 py-0.5 text-[10px] font-medium text-[#6f6457]">${escapeHtml(getCutoffLabel(itemDate))}</span>
-                          ${isPartial ? `<span class="rounded-full bg-[#fef3c7] px-2 py-0.5 text-[10px] font-semibold text-[#92400e]">Rem ${escapeHtml(formatPeso(remAmt))}</span>` : ''}
-                        </div>
-                      </div>
-                    </label>
-                    <div class="flex shrink-0 flex-col items-end gap-1.5">
-                      <div class="text-sm font-semibold tabular-nums ${fullyPaid ? 'text-[#5d7a64]' : 'text-[#2f2923]'}">${escapeHtml(formatPeso(item.amount))}</div>
-                      <div class="flex items-center gap-1">
-                        ${!fullyPaid
-                          ? `<button type="button" data-partial-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-full border border-[#dfd5c5] bg-[#faf6f0] px-2.5 py-0.5 text-[11px] font-medium text-[#6b5f52] hover:bg-[#f1ebe1]">${isPartial ? 'Pay Rem' : 'Partial'}</button>`
-                          : `<button type="button" data-reset-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-full border border-[#d6dfd7] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#5d7a64] hover:bg-[#f4f8f5]">Undo</button>`
-                        }
-                        <button type="button" data-delete-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-full px-1.5 py-0.5 text-[11px] text-[#a39686] hover:bg-[#fdf2f0] hover:text-[#b55d4c]">×</button>
-                      </div>
-                    </div>
-                  </div>
-                `;
-              }).join('');
-
-              return `
-                <div class="rounded-2xl border border-[#e8dfd2] bg-[#fcfaf6] p-3.5 space-y-2.5">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="text-sm font-bold text-[#3a332b]">${escapeHtml(personName)}${isSem ? ' ★' : ''}</span>
-                      <span class="rounded-full bg-[#f1ebe1] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#3f3830]">Total ${escapeHtml(formatPeso(personTotal))}</span>
-                      ${personRemaining > 0
-                        ? `<span class="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#92400e]">Rem ${escapeHtml(formatPeso(personRemaining))}</span>`
-                        : `<span class="rounded-full bg-[#dcfce7] px-2.5 py-0.5 text-[11px] font-semibold text-[#166534]">Paid</span>`
-                      }
-                    </div>
-                    <button type="button" data-mark-person-paid="${escapeHtml(card.id)}::${escapeHtml(personName)}" class="text-xs font-medium text-[#5d7a64] underline underline-offset-2">
-                      ${allPaid ? 'Unmark All' : 'Mark All Paid'}
-                    </button>
-                  </div>
-                  <div class="space-y-2">${itemsHtml}</div>
-                </div>
-              `;
-            }).join('');
-
-            const cardTotal = (card.items || []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
-            const semTotal = (card.items || []).filter(x => String(x.person).toLowerCase() === 'sem').reduce((s, x) => s + (Number(x.amount) || 0), 0);
-            const othersTotal = cardTotal - semTotal;
-
-            return `
-              <div class="rounded-3xl border border-[#e5dccd] bg-white p-4 shadow-xs space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0e9de] pb-3">
-                  <div class="flex flex-wrap items-center gap-2">
-                    <h3 class="text-base font-bold text-[#2f2923]">${escapeHtml(card.bank)}</h3>
-                    <span class="text-xs text-[#766b5d]">📅 ${escapeHtml(formatShortDate(card.date))}</span>
-                    <span class="rounded-full bg-[#f4eee4] px-2.5 py-0.5 text-[11px] font-medium text-[#6f6457]">${escapeHtml(getCutoffLabel(card.date))}</span>
-                  </div>
-                  <div class="flex items-center gap-1.5">
-                    <button type="button" data-copy-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#dfd5c5] bg-[#fcfaf6] px-2.5 py-1 text-xs font-medium text-[#5a5045] hover:bg-[#f1ebe1]">Copy Note</button>
-                    <button type="button" data-edit-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#dfd5c5] bg-[#fcfaf6] px-2.5 py-1 text-xs font-medium text-[#5a5045] hover:bg-[#f1ebe1]">Edit</button>
-                    <button type="button" data-delete-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#f0d8d3] bg-[#fdf6f5] px-2.5 py-1 text-xs font-medium text-[#b55d4c] hover:bg-[#fbe8e4]">Delete</button>
-                  </div>
-                </div>
-
-                <div class="space-y-2.5">${peopleHtml || '<div class="text-xs text-[#877b6c] py-2">No items in this card yet.</div>'}</div>
-
-                <button type="button" data-add-item-card="${escapeHtml(card.id)}" class="w-full rounded-2xl border border-dashed border-[#d8cebe] bg-[#fcfaf6] py-2.5 text-xs font-semibold text-[#5a5045] hover:bg-[#f4eee4] transition">+ Add Item</button>
-
-                <div class="grid grid-cols-3 gap-2 rounded-2xl bg-[#f7f3eb] p-3 text-center tabular-nums">
-                  <div><div class="text-[11px] text-[#766b5d]">Sem ★</div><div class="text-xs font-bold text-[#2f2923]">${escapeHtml(formatPeso(semTotal))}</div></div>
-                  <div><div class="text-[11px] text-[#766b5d]">Others</div><div class="text-xs font-bold text-[#2f2923]">${escapeHtml(formatPeso(othersTotal))}</div></div>
-                  <div><div class="text-[11px] text-[#766b5d]">Overall</div><div class="text-xs font-bold text-[#2f2923]">${escapeHtml(formatPeso(cardTotal))}</div></div>
-                </div>
-              </div>
-            `;
-          }).join('');
-
-          return `
-            <div class="space-y-3">
-              <div class="text-xs font-bold uppercase tracking-wider text-[#877b6c] px-1">${escapeHtml(monthLabel)}</div>
-              ${cardsHtml}
-            </div>
-          `;
-        }).join('');
-
-        const billingCardsSectionHtml = `
-          <section class="rounded-3xl border border-[#e5dccd] bg-[#fcfaf6] p-5 shadow-sm space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 class="text-base font-bold text-[#2f2923]">Bank Billing Cards</h2>
-                <p class="text-xs text-[#766b5d]">Grouped by month with per-person totals &amp; partial payments.</p>
-              </div>
-              <button type="button" id="btn-add-billing-card" class="rounded-full bg-[#2f2923] px-3.5 py-2 text-xs font-semibold text-[#fcfaf6] hover:bg-[#463e36] transition">+ Bank Card</button>
-            </div>
-            <div class="space-y-5">${monthSectionsHtml || '<div class="rounded-2xl border border-dashed border-[#dfd5c5] p-6 text-center text-xs text-[#766b5d]">No billing cards yet.</div>'}</div>
-          </section>
-        `;
-
-        const backupSectionHtml = `
-          <section class="rounded-3xl border border-[#e5dccd] bg-[#fcfaf6] p-5 shadow-sm space-y-3">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-[#877b6c]">Backup &amp; Data Controls</div>
-            <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-              <button type="button" id="btn-export-json" class="rounded-2xl border border-[#dfd5c5] bg-[#f4eee4] py-2.5 text-xs font-semibold text-[#3f3830] hover:bg-[#e9e0d2]">Export JSON</button>
-              <button type="button" id="btn-import-json" class="rounded-2xl border border-[#dfd5c5] bg-[#f4eee4] py-2.5 text-xs font-semibold text-[#3f3830] hover:bg-[#e9e0d2]">Import JSON</button>
-              <button type="button" id="btn-reset-demo" class="rounded-2xl border border-[#f0d8d3] bg-[#fdf6f5] py-2.5 text-xs font-semibold text-[#b55d4c] hover:bg-[#fbe8e4]">Reset Demo</button>
-            </div>
-          </section>
-        `;
-
-        root.innerHTML = [
-          topCardHtml,
-          accountsSectionHtml,
-          semBillsSectionHtml,
-          autoSortSectionHtml,
-          billingCardsSectionHtml,
-          backupSectionHtml
-        ].join('');
-
+        root.innerHTML = navHtml + bodyHtml;
         bindEvents();
       } catch (err) {
         console.error('Render error:', err);
         root.innerHTML = `
-          <div class="rounded-3xl border border-[#e6bcb4] bg-[#fdf1ef] p-6 text-center space-y-3">
-            <div class="text-base font-bold text-[#7f2d20]">Display issue caught safely</div>
-            <p class="text-xs text-[#7f2d20]">${escapeHtml(err?.message || 'Unexpected error')}</p>
-            <button type="button" id="btn-recover-reset" class="rounded-full bg-[#7f2d20] px-4 py-2 text-xs font-semibold text-white">Reset to Safe Demo Data</button>
+          <div class="rounded-3xl border border-[#E6BCB4] bg-[#FDF1EF] p-6 text-center space-y-3">
+            <div class="text-base font-bold text-[#7F2D20]">Display issue caught safely</div>
+            <p class="text-xs text-[#7F2D20]">${escapeHtml(err?.message || 'Unexpected error')}</p>
+            <button type="button" id="btn-recover-reset" class="rounded-full bg-[#7F2D20] px-4 py-2 text-xs font-semibold text-white">Reset to Clean State</button>
           </div>
         `;
         $('btn-recover-reset')?.addEventListener('click', () => {
-          state = createDemoState();
-          saveState();
+          hardResetDemo();
           renderApp();
         });
       }
@@ -938,6 +1344,83 @@
     // Event Binding
     // ---------------------------------------------------------
     function bindEvents() {
+      document.querySelectorAll('[data-tab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.getAttribute('data-tab') || 'budget';
+          saveState();
+          renderApp();
+        });
+      });
+
+      // Profile tab events
+      if (state.activeTab === 'profile') {
+        const bankEl = $('profile-bank-details');
+        const notesEl = $('profile-notes');
+        if (bankEl) bankEl.value = state.profile.bankDetails;
+        if (notesEl) notesEl.value = state.profile.notes;
+
+        document.querySelectorAll('[data-pick-avatar]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.profile.avatarId = btn.getAttribute('data-pick-avatar') || 'cat_sage';
+            saveState();
+            renderApp();
+            showToast('Avatar updated.', 'success');
+          });
+        });
+
+        $('btn-copy-bank-details')?.addEventListener('click', () => {
+          const txt = ($('profile-bank-details')?.value || state.profile.bankDetails || '').trim();
+          if (!txt) { showToast('No bank details to copy yet.', 'error'); return; }
+          copyTextFallback(txt, 'Copied bank details.');
+        });
+
+        $('btn-save-profile')?.addEventListener('click', () => {
+          state.profile.name = ($('profile-name')?.value || 'Sem').trim() || 'Sem';
+          state.profile.age = ($('profile-age')?.value || '').trim();
+          state.profile.bankDetails = $('profile-bank-details')?.value ?? '';
+          state.profile.notes = $('profile-notes')?.value ?? '';
+          saveState();
+          renderApp();
+          showToast('Profile & notes saved.', 'success');
+        });
+
+        document.querySelectorAll('[data-snooze-reminder]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-snooze-reminder');
+            state.profile.snoozedReminders[id] = Date.now() + 24 * 60 * 60 * 1000;
+            saveState();
+            renderApp();
+            showToast('Snoozed reminder for 24h.', 'neutral');
+          });
+        });
+
+        document.querySelectorAll('[data-dismiss-reminder]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-dismiss-reminder');
+            if (!state.profile.dismissedReminders.includes(id)) {
+              state.profile.dismissedReminders.push(id);
+            }
+            saveState();
+            renderApp();
+            showToast('Reminder dismissed.', 'neutral');
+          });
+        });
+        return;
+      }
+
+      // Reports tab events
+      if (state.activeTab === 'reports') {
+        $('report-person-select')?.addEventListener('change', e => { reportPerson = e.target.value; renderApp(); });
+        $('report-month-select')?.addEventListener('change', e => { reportMonth = e.target.value; renderApp(); });
+        $('report-bank-select')?.addEventListener('change', e => { reportBank = e.target.value; renderApp(); });
+        $('btn-copy-person-report')?.addEventListener('click', () => {
+          const txt = $('report-output-textarea')?.value || '';
+          copyTextFallback(txt, `Copied ${reportPerson}'s billing report.`);
+        });
+        return;
+      }
+
+      // Budget tab events
       document.querySelectorAll('[data-cutoff]').forEach(el => {
         el.addEventListener('click', () => {
           state.cutoffFilter = el.getAttribute('data-cutoff') || 'all';
@@ -1010,6 +1493,7 @@
           paidAmount: 0,
           date
         }));
+        localStorage.removeItem(RESET_FLAG_KEY);
         state.billingCards.unshift({ id: uid('card'), bank, date, items });
         saveState();
         renderApp();
@@ -1017,12 +1501,6 @@
       });
 
       $('btn-add-billing-card')?.addEventListener('click', () => openBillingCardModal(null));
-      document.querySelectorAll('[data-copy-card]').forEach(el => {
-        el.addEventListener('click', () => {
-          const card = state.billingCards.find(c => c.id === el.getAttribute('data-copy-card'));
-          if (card) copyTextFallback(buildCardNoteText(card));
-        });
-      });
       document.querySelectorAll('[data-edit-card]').forEach(el => {
         el.addEventListener('click', () => openBillingCardModal(el.getAttribute('data-edit-card')));
       });
@@ -1037,6 +1515,17 @@
       });
       document.querySelectorAll('[data-add-item-card]').forEach(el => {
         el.addEventListener('click', () => openAddItemModal(el.getAttribute('data-add-item-card')));
+      });
+
+      document.querySelectorAll('[data-report-person]').forEach(el => {
+        el.addEventListener('click', () => {
+          reportPerson = el.getAttribute('data-report-person') || 'Sem';
+          reportMonth = 'all';
+          reportBank = 'all';
+          state.activeTab = 'reports';
+          saveState();
+          renderApp();
+        });
       });
 
       document.querySelectorAll('[data-toggle-item]').forEach(el => {
@@ -1097,7 +1586,7 @@
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `sems-budget-backup-${todayISO()}.json`;
+        a.download = `semzee-budget-backup-${todayISO()}.json`;
         a.click();
         URL.revokeObjectURL(url);
         showToast('Exported JSON backup.', 'success');
@@ -1106,10 +1595,15 @@
       $('btn-import-json')?.addEventListener('click', openImportModal);
 
       $('btn-reset-demo')?.addEventListener('click', () => {
-        state = createDemoState();
-        saveState();
+        hardResetDemo();
         renderApp();
-        showToast('Reset to demo data.', 'neutral');
+        showToast('Cleared all demo data (stays cleared on reload).', 'neutral');
+      });
+
+      $('btn-restore-demo')?.addEventListener('click', () => {
+        restoreDemoData();
+        renderApp();
+        showToast('Restored demo data.', 'success');
       });
     }
 
@@ -1118,7 +1612,7 @@
     // ---------------------------------------------------------
     function openFormulaModal() {
       const presetsHtml = (state.formula.presets || []).map(pr => `
-        <button type="button" data-apply-preset="${escapeHtml(pr.id)}" class="rounded-full border border-[#dfd5c5] bg-white px-3 py-1 text-[11px] font-medium text-[#4d443a] hover:bg-[#f1ebe1]">
+        <button type="button" data-apply-preset="${escapeHtml(pr.id)}" class="rounded-full border border-[#E8DFD1] bg-white px-3 py-1 text-[11px] font-medium hover:bg-[#F4EFE6]">
           ${escapeHtml(pr.label)}
         </button>
       `).join('');
@@ -1126,17 +1620,17 @@
       const rows = state.accounts.map(acc => {
         const sign = state.formula.signs[acc.id] || 'off';
         return `
-          <div class="flex items-center justify-between gap-2 rounded-2xl border border-[#e7dfd2] bg-white px-3.5 py-2.5">
+          <div class="flex items-center justify-between gap-2 rounded-2xl border border-[#E8DFD1] bg-white px-3.5 py-2.5">
             <div class="min-w-0">
-              <div class="text-sm font-semibold text-[#2f2923] truncate">${escapeHtml(acc.name)}</div>
-              <div class="text-[11px] text-[#766b5d] tabular-nums">${escapeHtml(formatPeso(acc.balance))}</div>
+              <div class="text-sm font-semibold truncate">${escapeHtml(acc.name)}</div>
+              <div class="text-[11px] text-[#766B5D] tabular-nums">${escapeHtml(formatPeso(acc.balance))}</div>
             </div>
             <div class="flex items-center gap-1 shrink-0">
               ${['+', '-', 'off'].map(s => `
                 <button type="button" data-formula-sign="${escapeHtml(acc.id)}::${s}" class="rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                   sign === s
-                    ? s === '+' ? 'bg-[#5d7a64] text-white' : s === '-' ? 'bg-[#b55d4c] text-white' : 'bg-[#2f2923] text-white'
-                    : 'border border-[#dfd5c5] bg-[#faf6f0] text-[#6d6255]'
+                    ? s === '+' ? 'bg-[#5D7A64] text-white' : s === '-' ? 'bg-[#B55D4C] text-white' : 'bg-[#2E2A26] text-white'
+                    : 'border border-[#E8DFD1] bg-[#FAF6F0] text-[#6D6255]'
                 }">${s === 'off' ? 'Off' : s}</button>
               `).join('')}
             </div>
@@ -1147,25 +1641,22 @@
       openModal(`
         <div class="flex items-center justify-between mb-3">
           <div>
-            <h3 class="text-lg font-bold text-[#2f2923]">Customize Remaining Money Formula</h3>
-            <p class="text-xs text-[#766b5d]">Toggle + / − / Off for each bank card in your feed.</p>
+            <h3 class="text-lg font-bold">Customize Remaining Money Formula</h3>
+            <p class="text-xs text-[#766B5D]">Toggle + / − / Off for each bank card in your feed.</p>
           </div>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766b5d] hover:bg-[#efe7d8]">✕</button>
+          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
         </div>
-
         ${presetsHtml ? `<div class="flex flex-wrap gap-1.5 mb-3">${presetsHtml}</div>` : ''}
-
         <div class="space-y-2 mb-4">
-          ${rows || '<div class="text-xs text-[#766b5d]">Add bank cards first.</div>'}
-          <label class="flex items-center justify-between rounded-2xl border border-[#e7dfd2] bg-[#f5efe5] px-3.5 py-2.5 cursor-pointer">
-            <span class="text-xs font-semibold text-[#3f3830]">Subtract Sem's Unpaid Bills</span>
-            <input id="formula-subtract-bills" type="checkbox" ${state.formula.subtractUnpaidSemBills ? 'checked' : ''} class="h-4 w-4 accent-[#5d7a64]" />
+          ${rows || '<div class="text-xs text-[#766B5D]">Add bank cards first.</div>'}
+          <label class="flex items-center justify-between rounded-2xl border border-[#E8DFD1] bg-[#FAF6F0] px-3.5 py-2.5 cursor-pointer">
+            <span class="text-xs font-semibold">Subtract Sem's Unpaid Bills</span>
+            <input id="formula-subtract-bills" type="checkbox" ${state.formula.subtractUnpaidSemBills ? 'checked' : ''} class="h-4 w-4 accent-[#5D7A64]" />
           </label>
         </div>
-
         <div class="flex items-center justify-between gap-2">
-          <button type="button" id="formula-save-preset" class="rounded-2xl border border-[#dfd5c5] bg-white px-3.5 py-2 text-xs font-semibold text-[#5a5045] hover:bg-[#f1ebe1]">Save as Preset</button>
-          <button type="button" id="formula-done" class="rounded-2xl bg-[#2f2923] px-5 py-2 text-xs font-semibold text-white hover:bg-[#463e36]">Done</button>
+          <button type="button" id="formula-save-preset" class="rounded-2xl border border-[#E8DFD1] bg-white px-3.5 py-2 text-xs font-semibold hover:bg-[#F4EFE6]">Save as Preset</button>
+          <button type="button" id="formula-done" class="rounded-2xl bg-[#2E2A26] px-5 py-2 text-xs font-semibold text-white">Done</button>
         </div>
       `);
 
@@ -1179,7 +1670,6 @@
           saveState();
           openFormulaModal();
           renderApp();
-          showToast(`Applied "${pr.label}".`, 'success');
         });
       });
       document.querySelectorAll('[data-formula-sign]').forEach(btn => {
@@ -1198,12 +1688,7 @@
       });
       $('formula-save-preset')?.addEventListener('click', () => {
         state.formula.presets = state.formula.presets || [];
-        state.formula.presets.push({
-          id: uid('preset'),
-          label: getFormulaString(),
-          signs: { ...state.formula.signs },
-          subtractUnpaidSemBills: state.formula.subtractUnpaidSemBills
-        });
+        state.formula.presets.push({ id: uid('preset'), label: getFormulaString(), signs: { ...state.formula.signs }, subtractUnpaidSemBills: state.formula.subtractUnpaidSemBills });
         saveState();
         showToast('Saved formula preset.', 'success');
       });
@@ -1214,27 +1699,27 @@
       const existing = accountId ? state.accounts.find(a => a.id === accountId) : null;
       openModal(`
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold text-[#2f2923]">${existing ? 'Edit Bank Card' : 'Add Bank / Account Card'}</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766b5d] hover:bg-[#efe7d8]">✕</button>
+          <h3 class="text-lg font-bold">${existing ? 'Edit Bank Card' : 'Add Bank / Account Card'}</h3>
+          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
         </div>
         <div class="space-y-3">
           <div>
-            <label class="block text-xs font-semibold text-[#5a5045] mb-1">Card Name</label>
-            <input id="acc-name" type="text" value="${escapeHtml(existing?.name || '')}" placeholder="e.g. EastWest Bank, BDO Bank, Maya" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm" />
+            <label class="block text-xs font-semibold mb-1">Card Name</label>
+            <input id="acc-name" type="text" value="${escapeHtml(existing?.name || '')}" placeholder="e.g. EastWest Bank, BDO Bank, Maya" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-[#5a5045] mb-1">Role / Label</label>
-            <input id="acc-role" type="text" value="${escapeHtml(existing?.role || 'Bank / Wallet')}" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm" />
+            <label class="block text-xs font-semibold mb-1">Role / Label</label>
+            <input id="acc-role" type="text" value="${escapeHtml(existing?.role || 'Bank / Wallet')}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
           </div>
           <div>
-            <label class="block text-xs font-semibold text-[#5a5045] mb-1">Current Balance (₱)</label>
-            <input id="acc-balance" type="number" step="0.01" value="${existing ? existing.balance : 0}" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm" />
+            <label class="block text-xs font-semibold mb-1">Current Balance (₱)</label>
+            <input id="acc-balance" type="number" step="0.01" value="${existing ? existing.balance : 0}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
           </div>
-          <label class="flex items-center gap-2 text-xs text-[#5a5045]">
-            <input id="acc-deduct-savings" type="checkbox" ${existing?.deductSavingsOnTransfer ? 'checked' : ''} class="h-4 w-4 accent-[#5d7a64]" />
+          <label class="flex items-center gap-2 text-xs text-[#5A5045]">
+            <input id="acc-deduct-savings" type="checkbox" ${existing?.deductSavingsOnTransfer ? 'checked' : ''} class="h-4 w-4 accent-[#5D7A64]" />
             Deduct balance when using "Save" transfer from this card
           </label>
-          <button type="button" id="acc-save" class="w-full rounded-2xl bg-[#2f2923] py-2.5 text-sm font-semibold text-white hover:bg-[#463e36]">Save Card</button>
+          <button type="button" id="acc-save" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Save Card</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
@@ -1244,12 +1729,9 @@
         const role = ($('acc-role')?.value || 'Bank / Wallet').trim();
         const balance = Number($('acc-balance')?.value || 0);
         const deduct = Boolean($('acc-deduct-savings')?.checked);
+        localStorage.removeItem(RESET_FLAG_KEY);
         if (existing) {
-          existing.name = name;
-          existing.role = role;
-          existing.balance = Number.isFinite(balance) ? balance : 0;
-          existing.deductSavingsOnTransfer = deduct;
-          existing.updatedAt = new Date().toISOString();
+          existing.name = name; existing.role = role; existing.balance = Number.isFinite(balance) ? balance : 0; existing.deductSavingsOnTransfer = deduct; existing.updatedAt = new Date().toISOString();
         } else {
           const id = uid('acc');
           state.accounts.push({ id, name, role, balance: Number.isFinite(balance) ? balance : 0, deductSavingsOnTransfer: deduct, updatedAt: new Date().toISOString(), history: [] });
@@ -1267,19 +1749,13 @@
       if (!acc) return;
       openModal(`
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold text-[#2f2923]">${mode === 'add' ? '+ Add to' : '− Minus from'} ${escapeHtml(acc.name)}</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766b5d] hover:bg-[#efe7d8]">✕</button>
+          <h3 class="text-lg font-bold">${mode === 'add' ? '+ Add to' : '− Minus from'} ${escapeHtml(acc.name)}</h3>
+          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
         </div>
         <div class="space-y-3">
-          <div>
-            <label class="block text-xs font-semibold text-[#5a5045] mb-1">Amount (₱)</label>
-            <input id="tx-amount" type="number" step="0.01" min="0.01" placeholder="0.00" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-[#5a5045] mb-1">Note (optional)</label>
-            <input id="tx-note" type="text" placeholder="e.g. Payroll, Groceries" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm" />
-          </div>
-          <button type="button" id="tx-confirm" class="w-full rounded-2xl ${mode === 'add' ? 'bg-[#5d7a64]' : 'bg-[#b55d4c]'} py-2.5 text-sm font-semibold text-white">Confirm</button>
+          <input id="tx-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
+          <input id="tx-note" type="text" placeholder="Note (optional)" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
+          <button type="button" id="tx-confirm" class="w-full rounded-2xl ${mode === 'add' ? 'bg-[#5D7A64]' : 'bg-[#B55D4C]'} py-2.5 text-sm font-semibold text-white">Confirm</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
@@ -1303,19 +1779,13 @@
       const optionsHtml = targets.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
       openModal(`
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold text-[#2f2923]">Save from ${escapeHtml(fromAcc.name)}</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766b5d] hover:bg-[#efe7d8]">✕</button>
+          <h3 class="text-lg font-bold">Save from ${escapeHtml(fromAcc.name)}</h3>
+          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
         </div>
         <div class="space-y-3">
-          <div>
-            <label class="block text-xs font-semibold text-[#5a5045] mb-1">Destination Card</label>
-            <select id="sav-target" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm">${optionsHtml}</select>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-[#5a5045] mb-1">Amount (₱)</label>
-            <input id="sav-amount" type="number" step="0.01" min="0.01" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm" />
-          </div>
-          <button type="button" id="sav-confirm" class="w-full rounded-2xl bg-[#5d7a64] py-2.5 text-sm font-semibold text-white">Transfer Savings</button>
+          <select id="sav-target" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm">${optionsHtml}</select>
+          <input id="sav-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
+          <button type="button" id="sav-confirm" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Transfer Savings</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
@@ -1323,10 +1793,8 @@
         const toAcc = state.accounts.find(a => a.id === $('sav-target')?.value);
         const amt = Number($('sav-amount')?.value || 0);
         if (!toAcc || !Number.isFinite(amt) || amt <= 0) { showToast('Enter a valid transfer amount.', 'error'); return; }
-        fromAcc.balance -= amt;
-        fromAcc.updatedAt = new Date().toISOString();
-        toAcc.balance += amt;
-        toAcc.updatedAt = new Date().toISOString();
+        fromAcc.balance -= amt; fromAcc.updatedAt = new Date().toISOString();
+        toAcc.balance += amt; toAcc.updatedAt = new Date().toISOString();
         saveState();
         closeModal();
         renderApp();
@@ -1336,21 +1804,20 @@
 
     function openPeopleModal() {
       const listHtml = state.people.map(p => `
-        <div class="flex items-center justify-between rounded-xl border border-[#e7dfd2] bg-white px-3 py-2 text-sm">
+        <div class="flex items-center justify-between rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm">
           <span class="font-medium">${escapeHtml(p)}${p.toLowerCase() === 'sem' ? ' ★ (Locked)' : ''}</span>
-          ${p.toLowerCase() !== 'sem' ? `<button type="button" data-remove-person="${escapeHtml(p)}" class="text-xs text-[#b55d4c] hover:underline">Remove</button>` : ''}
+          ${p.toLowerCase() !== 'sem' ? `<button type="button" data-remove-person="${escapeHtml(p)}" class="text-xs text-[#B55D4C] hover:underline">Remove</button>` : ''}
         </div>
       `).join('');
-
       openModal(`
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold text-[#2f2923]">Manage People</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766b5d] hover:bg-[#efe7d8]">✕</button>
+          <h3 class="text-lg font-bold">Manage People</h3>
+          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
         </div>
         <div class="space-y-2 mb-4">${listHtml}</div>
         <div class="flex gap-2">
-          <input id="new-person-input" type="text" placeholder="Add a friend's name..." class="flex-1 rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm" />
-          <button type="button" id="add-person-btn" class="rounded-xl bg-[#2f2923] px-4 py-2 text-sm font-semibold text-white">Add</button>
+          <input id="new-person-input" type="text" placeholder="Add a friend's name..." class="flex-1 rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
+          <button type="button" id="add-person-btn" class="rounded-xl bg-[#2E2A26] px-4 py-2 text-sm font-semibold text-white">Add</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
@@ -1377,25 +1844,20 @@
       const existing = cardId ? state.billingCards.find(c => c.id === cardId) : null;
       openModal(`
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold text-[#2f2923]">${existing ? 'Edit Billing Card' : 'New Bank Billing Card'}</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766b5d] hover:bg-[#efe7d8]">✕</button>
+          <h3 class="text-lg font-bold">${existing ? 'Edit Billing Card' : 'New Bank Billing Card'}</h3>
+          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
         </div>
         <div class="space-y-3">
-          <div>
-            <label class="block text-xs font-semibold text-[#5a5045] mb-1">Bank / Biller</label>
-            <input id="bc-bank" type="text" value="${escapeHtml(existing?.bank || 'BDO')}" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-[#5a5045] mb-1">Specific Billing Date</label>
-            <input id="bc-date" type="date" value="${escapeHtml(existing?.date || todayISO())}" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm" />
-          </div>
-          <button type="button" id="bc-save" class="w-full rounded-2xl bg-[#2f2923] py-2.5 text-sm font-semibold text-white">Save Card</button>
+          <input id="bc-bank" type="text" value="${escapeHtml(existing?.bank || 'BDO')}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
+          <input id="bc-date" type="date" value="${escapeHtml(existing?.date || todayISO())}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
+          <button type="button" id="bc-save" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Save Card</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
       $('bc-save')?.addEventListener('click', () => {
         const bank = ($('bc-bank')?.value || 'Bank').trim();
         const date = $('bc-date')?.value || todayISO();
+        localStorage.removeItem(RESET_FLAG_KEY);
         if (existing) { existing.bank = bank; existing.date = date; }
         else { state.billingCards.unshift({ id: uid('card'), bank, date, items: [] }); }
         saveState();
@@ -1410,29 +1872,17 @@
       const options = state.people.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
       openModal(`
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold text-[#2f2923]">Add Item to ${escapeHtml(card.bank)}</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766b5d] hover:bg-[#efe7d8]">✕</button>
+          <h3 class="text-lg font-bold">Add Item to ${escapeHtml(card.bank)}</h3>
+          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
         </div>
         <div class="space-y-3">
-          <div>
-            <label class="block text-xs font-semibold text-[#5a5045] mb-1">Person</label>
-            <select id="it-person" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm">${options}</select>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-[#5a5045] mb-1">Item Name</label>
-            <input id="it-name" type="text" placeholder="e.g. Dog food" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm" />
-          </div>
+          <select id="it-person" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm">${options}</select>
+          <input id="it-name" type="text" placeholder="Item name (e.g. Dog food)" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
           <div class="grid grid-cols-2 gap-2.5">
-            <div>
-              <label class="block text-xs font-semibold text-[#5a5045] mb-1">Amount (₱)</label>
-              <input id="it-amount" type="number" step="0.01" min="0.01" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm" />
-            </div>
-            <div>
-              <label class="block text-xs font-semibold text-[#5a5045] mb-1">Date</label>
-              <input id="it-date" type="date" value="${escapeHtml(card.date)}" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm" />
-            </div>
+            <input id="it-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
+            <input id="it-date" type="date" value="${escapeHtml(card.date)}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
           </div>
-          <button type="button" id="it-save" class="w-full rounded-2xl bg-[#5d7a64] py-2.5 text-sm font-semibold text-white">Add Item</button>
+          <button type="button" id="it-save" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Add Item</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
@@ -1456,13 +1906,13 @@
       const rem = getItemRemaining(item);
       openModal(`
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold text-[#2f2923]">Partial / Advance Payment</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766b5d] hover:bg-[#efe7d8]">✕</button>
+          <h3 class="text-lg font-bold">Partial / Advance Payment</h3>
+          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
         </div>
-        <p class="text-xs text-[#766b5d] mb-3">${escapeHtml(item.person)} — ${escapeHtml(item.name)} • Remaining: <strong>${escapeHtml(formatPeso(rem))}</strong></p>
+        <p class="text-xs text-[#766B5D] mb-3">${escapeHtml(item.person)} — ${escapeHtml(item.name)} • Remaining: <strong>${escapeHtml(formatPeso(rem))}</strong></p>
         <div class="space-y-3">
-          <input id="partial-amt" type="number" step="0.01" min="0.01" max="${rem}" value="${rem.toFixed(2)}" class="w-full rounded-xl border border-[#dfd5c5] bg-white px-3 py-2 text-sm" />
-          <button type="button" id="partial-confirm" class="w-full rounded-2xl bg-[#5d7a64] py-2.5 text-sm font-semibold text-white">Record Payment</button>
+          <input id="partial-amt" type="number" step="0.01" min="0.01" max="${rem}" value="${rem.toFixed(2)}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
+          <button type="button" id="partial-confirm" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Record Payment</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
@@ -1480,16 +1930,17 @@
     function openImportModal() {
       openModal(`
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold text-[#2f2923]">Import JSON Backup</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766b5d] hover:bg-[#efe7d8]">✕</button>
+          <h3 class="text-lg font-bold">Import JSON Backup</h3>
+          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
         </div>
-        <textarea id="import-json-area" rows="7" placeholder="Paste exported JSON here..." class="w-full rounded-xl border border-[#dfd5c5] bg-white p-3 text-xs mb-3"></textarea>
-        <button type="button" id="import-confirm" class="w-full rounded-2xl bg-[#2f2923] py-2.5 text-sm font-semibold text-white">Restore Data</button>
+        <textarea id="import-json-area" rows="7" placeholder="Paste exported JSON here..." class="w-full rounded-xl border border-[#E8DFD1] bg-white p-3 text-xs mb-3"></textarea>
+        <button type="button" id="import-confirm" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Restore Data</button>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
       $('import-confirm')?.addEventListener('click', () => {
         try {
           state = normalizeState(JSON.parse($('import-json-area')?.value || ''));
+          localStorage.removeItem(RESET_FLAG_KEY);
           saveState();
           closeModal();
           renderApp();
