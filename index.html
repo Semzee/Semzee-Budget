@@ -36,6 +36,7 @@
       background-color: var(--bg-linen);
       color: var(--text-ink);
       -webkit-tap-highlight-color: transparent;
+      -webkit-text-size-adjust: 100%;
       touch-action: manipulation;
       overflow-x: hidden;
       width: 100%;
@@ -70,7 +71,7 @@
     ::-webkit-scrollbar-thumb { background: #D8CEBE; border-radius: 9999px; }
   </style>
 </head>
-<body class="min-h-screen bg-[#FAF6F0] text-[#2E2A26] pb-24">
+<body class="min-h-screen bg-[#FAF6F0] text-[#2E2A26] pb-24" style="padding-bottom: max(6rem, calc(env(safe-area-inset-bottom) + 1.5rem));">
   <!-- Main Application Container -->
   <div id="app" class="mx-auto w-full max-w-2xl px-4 pt-4 sm:px-6 sm:pt-6 space-y-4"></div>
 
@@ -87,9 +88,15 @@
      * Semzee Budget — Complete Single-File Personal & Shared Budget Tracker
      * Stores all data locally in localStorage so it works free on GitHub Pages + iPhone Safari.
      */
-    const STORAGE_KEY = 'semzee_budget_v5_state';
-    const RESET_FLAG_KEY = 'semzee_budget_v5_reset_flag';
-    const LEGACY_KEYS = ['sems_budget_v4_state', 'sems_budget_v3_state', 'sems_budget_v2_state', 'sems_budget_v1_state'];
+    const STORAGE_KEY = 'semzee_budget_v6_state';
+    const RESET_FLAG_KEY = 'semzee_budget_v6_reset_flag';
+    const LEGACY_KEYS = [
+      'semzee_budget_v5_state',
+      'sems_budget_v4_state',
+      'sems_budget_v3_state',
+      'sems_budget_v2_state',
+      'sems_budget_v1_state'
+    ];
 
     // ---------------------------------------------------------
     // Safe DOM & Formatting Helpers
@@ -122,6 +129,26 @@
       const mm = String(d.getMonth() + 1).padStart(2, '0');
       const dd = String(d.getDate()).padStart(2, '0');
       return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function offsetISO(daysDelta) {
+      const d = new Date();
+      d.setDate(d.getDate() + Number(daysDelta || 0));
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function monthCutoffRange(key) {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      if (key === '1-15') {
+        return { from: `${yyyy}-${mm}-01`, to: `${yyyy}-${mm}-15` };
+      }
+      const lastDay = new Date(yyyy, now.getMonth() + 1, 0).getDate();
+      return { from: `${yyyy}-${mm}-16`, to: `${yyyy}-${mm}-${String(lastDay).padStart(2, '0')}` };
     }
 
     function formatShortDate(isoDate) {
@@ -227,54 +254,71 @@
     }
 
     // ---------------------------------------------------------
-    // Offline Rule-Based AI Note Reminder Engine
+    // Offline Rule-Based AI Note Reminder Engine (Multi-Amount)
     // ---------------------------------------------------------
-    function extractNoteReminders(notesText, dismissedIds = [], snoozedMap = {}) {
-      const lines = String(notesText || '')
-        .split(/\r?\n/)
-        .map(l => l.trim())
-        .filter(Boolean);
+    function extractAllAmounts(text) {
+      const matches = [];
+      const regex = /(?:₱|php|p\s*)?\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)/gi;
+      let m;
+      while ((m = regex.exec(String(text || ''))) !== null) {
+        const raw = m[1].replace(/,/g, '');
+        const val = Number(raw);
+        // Skip standalone 4-digit years like 2026/2027 if preceded by a month name
+        const prefixSlice = String(text).slice(Math.max(0, m.index - 12), m.index);
+        const isYear = /^(?:19|20)\d{2}$/.test(raw) && /(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2},?\s*$/i.test(prefixSlice);
+        if (Number.isFinite(val) && val > 0 && !isYear) {
+          matches.push(val);
+        }
+      }
+      return matches;
+    }
 
+    function extractNoteReminders(noteEntries, dismissedIds = [], snoozedMap = {}) {
       const nowMs = Date.now();
       const keywords = /\b(borrow|borrowed|owe|owed|utang|loan|lent|lend|due|pay|remind|reminder|split|refund|send)\b/i;
-      const amountRegex = /(?:₱|php|p\s*)?\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)/i;
       const dateRegex = /\b((?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\s+\d{1,2}(?:,?\s*\d{4})?|\d{4}-\d{2}-\d{2}|\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/i;
       const nameRegex = /\b([A-Z][a-z]{1,18})\b/;
 
       const suggestions = [];
-      lines.forEach((line, idx) => {
-        if (!keywords.test(line)) return;
-        const id = `note_${idx}_${line.slice(0, 24).toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
-        if (dismissedIds.includes(id)) return;
-        const snoozeUntil = Number(snoozedMap[id] || 0);
-        if (snoozeUntil > nowMs) return;
+      (noteEntries || []).forEach(entry => {
+        const lines = String(entry.text || '')
+          .split(/\r?\n/)
+          .map(l => l.trim())
+          .filter(Boolean);
 
-        const amtMatch = line.match(amountRegex);
-        const dateMatch = line.match(dateRegex);
-        const nameMatch = line.match(nameRegex);
-        const isBorrowedByOther = /\b(borrowed|owe|owed|utang)\b/i.test(line);
+        lines.forEach((line, idx) => {
+          if (!keywords.test(line)) return;
+          const id = `rem_${entry.id}_${idx}_${line.slice(0, 18).toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+          if (dismissedIds.includes(id)) return;
+          const snoozeUntil = Number(snoozedMap[id] || 0);
+          if (snoozeUntil > nowMs) return;
 
-        const amountNum = amtMatch ? Number(amtMatch[1].replace(/,/g, '')) : null;
-        const personLabel = nameMatch ? nameMatch[1] : 'Someone';
-        const dateLabel = dateMatch ? dateMatch[1] : null;
+          const amounts = extractAllAmounts(line);
+          const sumAmount = amounts.length ? amounts.reduce((s, n) => s + n, 0) : null;
+          const dateMatch = line.match(dateRegex);
+          const nameMatch = line.match(nameRegex);
+          const isBorrowedByOther = /\b(borrowed|owe|owed|utang)\b/i.test(line);
 
-        let title = 'Reminder detected in note';
-        if (isBorrowedByOther && amountNum) {
-          title = `${personLabel} balance: ${formatPeso(amountNum)}${dateLabel ? ` (${dateLabel})` : ''}`;
-        } else if (amountNum) {
-          title = `Follow up ${formatPeso(amountNum)}${dateLabel ? ` • ${dateLabel}` : ''}`;
-        } else if (dateLabel) {
-          title = `Upcoming note for ${dateLabel}`;
-        }
+          const personLabel = nameMatch ? nameMatch[1] : 'Someone';
+          const dateLabel = dateMatch ? dateMatch[1] : null;
 
-        suggestions.push({
-          id,
-          line,
-          title,
-          personLabel,
-          amountNum,
-          dateLabel,
-          direction: /\b(lent|lend|borrowed from me|owed me)\b/i.test(line) ? 'Receivable' : 'Follow-up'
+          let title = 'Reminder detected in note';
+          if (isBorrowedByOther && sumAmount !== null) {
+            title = `${personLabel} balance: ${formatPeso(sumAmount)}${amounts.length > 1 ? ` (${amounts.map(a => formatPeso(a)).join(' + ')})` : ''}${dateLabel ? ` • ${dateLabel}` : ''}`;
+          } else if (sumAmount !== null) {
+            title = `Follow up ${formatPeso(sumAmount)}${amounts.length > 1 ? ` (${amounts.map(a => formatPeso(a)).join(' + ')})` : ''}${dateLabel ? ` • ${dateLabel}` : ''}`;
+          } else if (dateLabel) {
+            title = `Upcoming note for ${dateLabel}`;
+          }
+
+          suggestions.push({
+            id,
+            line,
+            title,
+            cashMode: entry.cashMode || 'bank',
+            cashSourceBank: entry.cashSourceBank || '',
+            direction: /\b(lent|lend|borrowed from me|owed me)\b/i.test(line) ? 'Receivable' : 'Follow-up'
+          });
         });
       });
 
@@ -285,21 +329,29 @@
     // Default / Demo State
     // ---------------------------------------------------------
     function createEmptyState() {
-      const nowIso = new Date().toISOString();
       return {
-        activeTab: 'budget', // 'budget' | 'profile' | 'reports'
-        cutoffFilter: 'all', // 'all' | '1-15' | '16-end'
+        activeTab: 'budget',
+        cutoffFilter: 'all',
+        spendRange: {
+          preset: '14d',
+          from: offsetISO(-14),
+          to: todayISO(),
+          myShareOnly: false
+        },
+        expandedCards: {},
         people: ['Sem'],
         profile: {
           avatarId: 'cat_sage',
           name: 'Sem',
           age: '',
-          bankDetails: '',
-          notes: '',
+          bankCardsNotes: [],
+          cashNotes: [],
           dismissedReminders: [],
           snoozedReminders: {}
         },
         accounts: [],
+        withdrawals: [], // { id, fromBankId, fromBankName, toCashId, amount, date, note }
+        spendLogs: [], // { id, amount, date, person, label, paymentType: 'bank'|'cash', bankId, bankName, cashSourceMode, cashFundedFromBank }
         formula: {
           signs: {},
           subtractUnpaidSemBills: true,
@@ -314,16 +366,43 @@
 
     function createDemoState() {
       const nowIso = new Date().toISOString();
+      const today = todayISO();
       return {
         activeTab: 'budget',
         cutoffFilter: 'all',
+        spendRange: {
+          preset: '14d',
+          from: offsetISO(-14),
+          to: today,
+          myShareOnly: false
+        },
+        expandedCards: {},
         people: ['Sem', 'Nic', 'Edsel'],
         profile: {
           avatarId: 'cat_sage',
           name: 'Sem',
           age: '24',
-          bankDetails: 'EastWest Bank: 2000-XXXX-1234 (Sem)\nMaya: 09XX-XXX-XXXX\nMariBank: 09XX-XXX-XXXX',
-          notes: 'Nic borrowed 100 December 1, 2026.\nEdsel due for installment on Jan 15, 2027.',
+          bankCardsNotes: [
+            { id: 'bn_1', title: 'EastWest Bank', details: 'Acct: 2000-XXXX-1234 • Sem (Payroll)' },
+            { id: 'bn_2', title: 'BDO Bank', details: 'Acct: 00XX-XXXX-8891 • Sem (VA)' },
+            { id: 'bn_3', title: 'Maya Savings', details: 'Mobile: 09XX-XXX-XXXX • Savings' }
+          ],
+          cashNotes: [
+            {
+              id: 'cn_1',
+              text: 'Josephine borrowed 100 for food and 200 for drinks.',
+              date: today,
+              cashMode: 'cash_auto',
+              cashSourceBank: ''
+            },
+            {
+              id: 'cn_2',
+              text: 'Edsel due for installment on Jan 15, 2027.',
+              date: today,
+              cashMode: 'bank',
+              cashSourceBank: 'BDO Bank'
+            }
+          ],
           dismissedReminders: [],
           snoozedReminders: {}
         },
@@ -332,61 +411,81 @@
             id: 'acc_eastwest',
             name: 'EastWest Bank',
             role: 'Payroll / Spending',
+            isCash: false,
             balance: 18500,
-            deductSavingsOnTransfer: true,
-            updatedAt: nowIso,
-            history: []
+            updatedAt: nowIso
           },
           {
             id: 'acc_bdo',
             name: 'BDO Bank',
             role: 'VA Job Salary',
+            isCash: false,
             balance: 12000,
-            deductSavingsOnTransfer: false,
-            updatedAt: nowIso,
-            history: []
+            updatedAt: nowIso
+          },
+          {
+            id: 'acc_cash',
+            name: 'Cash Wallet',
+            role: 'Physical Cash',
+            isCash: true,
+            balance: 1450,
+            updatedAt: nowIso
           },
           {
             id: 'acc_maya',
             name: 'Maya Savings',
             role: 'Savings',
+            isCash: false,
             balance: 9500,
-            deductSavingsOnTransfer: false,
-            updatedAt: nowIso,
-            history: []
+            updatedAt: nowIso
+          }
+        ],
+        withdrawals: [
+          {
+            id: 'wd_1',
+            fromBankId: 'acc_eastwest',
+            fromBankName: 'EastWest Bank',
+            toCashId: 'acc_cash',
+            amount: 2000,
+            date: offsetISO(-3),
+            note: 'ATM withdrawal for errands'
+          }
+        ],
+        spendLogs: [
+          {
+            id: 'sp_1',
+            amount: 550,
+            date: offsetISO(-2),
+            person: 'Sem',
+            label: 'Coffee & snacks',
+            paymentType: 'cash',
+            bankId: 'acc_cash',
+            bankName: 'Cash Wallet',
+            cashSourceMode: 'cash_auto',
+            cashFundedFromBank: ''
           },
           {
-            id: 'acc_maribank',
-            name: 'Maribank',
-            role: 'E-Wallet',
-            balance: 3200,
-            deductSavingsOnTransfer: false,
-            updatedAt: nowIso,
-            history: []
+            id: 'sp_2',
+            amount: 820,
+            date: offsetISO(-1),
+            person: 'Sem',
+            label: 'Groceries',
+            paymentType: 'bank',
+            bankId: 'acc_bdo',
+            bankName: 'BDO Bank',
+            cashSourceMode: 'bank',
+            cashFundedFromBank: ''
           }
         ],
         formula: {
           signs: {
             acc_eastwest: '+',
             acc_bdo: '+',
-            acc_maya: 'off',
-            acc_maribank: 'off'
+            acc_cash: '+',
+            acc_maya: 'off'
           },
           subtractUnpaidSemBills: true,
-          presets: [
-            {
-              id: 'preset_banks_bills',
-              label: 'EastWest + BDO − Bills',
-              signs: { acc_eastwest: '+', acc_bdo: '+', acc_maya: 'off', acc_maribank: 'off' },
-              subtractUnpaidSemBills: true
-            },
-            {
-              id: 'preset_ewallets',
-              label: 'Maya + MariBank',
-              signs: { acc_eastwest: 'off', acc_bdo: 'off', acc_maya: '+', acc_maribank: '+' },
-              subtractUnpaidSemBills: false
-            }
-          ]
+          presets: []
         },
         rawBillingDraft: 'sem-cardboard-200\nedsel-shoes-300\nsem-paper book-400\nnic-keyboard caps-500',
         rawBillingBank: 'UnionBank',
@@ -401,8 +500,7 @@
               { id: 'it_2', person: 'Sem', name: 'Cat litter', amount: 200, paidAmount: 0, date: '2026-12-30' },
               { id: 'it_3', person: 'Nic', name: 'bag', amount: 100, paidAmount: 0, date: '2026-12-30' },
               { id: 'it_4', person: 'Nic', name: 'shoes', amount: 100, paidAmount: 0, date: '2026-12-30' },
-              { id: 'it_5', person: 'Nic', name: 'laptop cover', amount: 200, paidAmount: 0, date: '2026-12-30' },
-              { id: 'it_6', person: 'Edsel', name: 'Installment', amount: 500, paidAmount: 200, date: '2026-12-30' }
+              { id: 'it_5', person: 'Edsel', name: 'Installment', amount: 500, paidAmount: 200, date: '2026-12-30' }
             ]
           },
           {
@@ -431,10 +529,9 @@
             id: String(acc.id || uid('acc')),
             name: String(acc.name || 'Account').trim() || 'Account',
             role: String(acc.role || 'Bank / Wallet').trim() || 'Bank / Wallet',
+            isCash: Boolean(acc.isCash || /cash/i.test(String(acc.name || ''))),
             balance: Number.isFinite(Number(acc.balance)) ? Number(acc.balance) : 0,
-            deductSavingsOnTransfer: Boolean(acc.deductSavingsOnTransfer),
-            updatedAt: acc.updatedAt || new Date().toISOString(),
-            history: Array.isArray(acc.history) ? acc.history.slice(0, 30) : []
+            updatedAt: acc.updatedAt || new Date().toISOString()
           }))
         : [];
 
@@ -471,21 +568,63 @@
         : [];
 
       const rawProfile = raw.profile && typeof raw.profile === 'object' ? raw.profile : {};
+      const bankCardsNotes = Array.isArray(rawProfile.bankCardsNotes)
+        ? rawProfile.bankCardsNotes.map(n => ({
+            id: String(n.id || uid('bn')),
+            title: String(n.title || 'Bank').trim() || 'Bank',
+            details: String(n.details || '').trim()
+          }))
+        : (rawProfile.bankDetails
+            ? String(rawProfile.bankDetails).split(/\r?\n/).filter(Boolean).map((line, i) => ({
+                id: `bn_migrated_${i}`,
+                title: `Bank ${i + 1}`,
+                details: line.trim()
+              }))
+            : []);
+
+      const cashNotes = Array.isArray(rawProfile.cashNotes)
+        ? rawProfile.cashNotes.map(n => ({
+            id: String(n.id || uid('cn')),
+            text: String(n.text || '').trim(),
+            date: String(n.date || todayISO()),
+            cashMode: ['cash_auto', 'cash_specific', 'cash_opening', 'bank'].includes(n.cashMode) ? n.cashMode : 'bank',
+            cashSourceBank: String(n.cashSourceBank || '')
+          })).filter(n => n.text)
+        : (rawProfile.notes
+            ? String(rawProfile.notes).split(/\r?\n/).filter(Boolean).map((line, i) => ({
+                id: `cn_migrated_${i}`,
+                text: line.trim(),
+                date: todayISO(),
+                cashMode: /\bcash\b/i.test(line) ? 'cash_auto' : 'bank',
+                cashSourceBank: ''
+              }))
+            : []);
+
+      const sr = raw.spendRange && typeof raw.spendRange === 'object' ? raw.spendRange : {};
 
       return {
         activeTab: ['budget', 'profile', 'reports'].includes(raw.activeTab) ? raw.activeTab : 'budget',
         cutoffFilter: ['all', '1-15', '16-end'].includes(raw.cutoffFilter) ? raw.cutoffFilter : 'all',
+        spendRange: {
+          preset: String(sr.preset || '14d'),
+          from: String(sr.from || offsetISO(-14)),
+          to: String(sr.to || todayISO()),
+          myShareOnly: Boolean(sr.myShareOnly)
+        },
+        expandedCards: raw.expandedCards && typeof raw.expandedCards === 'object' ? raw.expandedCards : {},
         people,
         profile: {
           avatarId: AVATAR_PRESETS.some(a => a.id === rawProfile.avatarId) ? rawProfile.avatarId : 'cat_sage',
           name: String(rawProfile.name ?? 'Sem'),
           age: String(rawProfile.age ?? ''),
-          bankDetails: String(rawProfile.bankDetails ?? ''),
-          notes: String(rawProfile.notes ?? ''),
+          bankCardsNotes,
+          cashNotes,
           dismissedReminders: Array.isArray(rawProfile.dismissedReminders) ? rawProfile.dismissedReminders : [],
           snoozedReminders: rawProfile.snoozedReminders && typeof rawProfile.snoozedReminders === 'object' ? rawProfile.snoozedReminders : {}
         },
         accounts,
+        withdrawals: Array.isArray(raw.withdrawals) ? raw.withdrawals.slice(0, 100) : [],
+        spendLogs: Array.isArray(raw.spendLogs) ? raw.spendLogs.slice(0, 200) : [],
         formula: {
           signs,
           subtractUnpaidSemBills: raw.formula?.subtractUnpaidSemBills !== undefined
@@ -502,7 +641,6 @@
 
     function loadState() {
       try {
-        // Respect explicit reset flag so demo data never re-seeds on reload
         if (localStorage.getItem(RESET_FLAG_KEY) === '1') {
           const savedAfterReset = localStorage.getItem(STORAGE_KEY);
           if (savedAfterReset) return normalizeState(JSON.parse(savedAfterReset));
@@ -522,8 +660,8 @@
 
     let state = loadState();
     let reportPerson = state.people.includes('Nic') ? 'Nic' : (state.people[0] || 'Sem');
-    let reportMonth = 'all';
     let reportBank = 'all';
+    let reportCutoff = 'all';
     let showFormulaBreakdown = false;
 
     function saveState() {
@@ -559,7 +697,7 @@
     }
 
     // ---------------------------------------------------------
-    // Billing, Formula & Report Helpers
+    // Billing, Formula, Cash Attribution & Report Helpers
     // ---------------------------------------------------------
     function getItemPaidAmount(item) {
       const amt = Math.max(0, Number(item?.amount) || 0);
@@ -635,9 +773,72 @@
         else if (sign === '-') parts.push(`− ${acc.name}`);
       });
       if (state.formula.subtractUnpaidSemBills) {
-        parts.push(parts.length === 0 ? '− Sem Bills' : '− Sem Bills');
+        parts.push('− Sem Bills');
       }
       return parts.length > 0 ? parts.join(' ') : 'No accounts selected';
+    }
+
+    function resolveCashFundingSource(log) {
+      if (log.paymentType !== 'cash') {
+        return log.bankName || 'Bank / E-Wallet';
+      }
+      if (log.cashSourceMode === 'cash_specific' && log.cashFundedFromBank) {
+        return `Cash (from ${log.cashFundedFromBank})`;
+      }
+      if (log.cashSourceMode === 'cash_opening') {
+        return 'Cash (Opening / Wallet)';
+      }
+      // Auto-match most recent withdrawal on or before the spend date
+      const candidates = (state.withdrawals || [])
+        .filter(w => !log.date || !w.date || w.date <= log.date)
+        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+      if (candidates.length > 0) {
+        return `Cash (from ${candidates[0].fromBankName})`;
+      }
+      return 'Cash (Unmatched)';
+    }
+
+    function computeSpendRangeSummary() {
+      const from = state.spendRange.from || todayISO();
+      const to = state.spendRange.to || todayISO();
+      const start = from <= to ? from : to;
+      const end = from <= to ? to : from;
+
+      const d1 = new Date(start + 'T00:00:00');
+      const d2 = new Date(end + 'T00:00:00');
+      const daysCount = Number.isNaN(d1.getTime()) || Number.isNaN(d2.getTime())
+        ? 1
+        : Math.max(1, Math.round((d2 - d1) / 86400000) + 1);
+
+      const logs = (state.spendLogs || []).filter(log => {
+        const dt = log.date || todayISO();
+        if (dt < start || dt > end) return false;
+        if (state.spendRange.myShareOnly && String(log.person || 'Sem').toLowerCase() !== 'sem') return false;
+        return true;
+      });
+
+      let totalSpent = 0;
+      let bankSpent = 0;
+      let cashSpent = 0;
+      const bySource = {};
+
+      logs.forEach(log => {
+        const amt = Number(log.amount) || 0;
+        totalSpent += amt;
+        if (log.paymentType === 'cash') cashSpent += amt;
+        else bankSpent += amt;
+        const src = resolveCashFundingSource(log);
+        bySource[src] = (bySource[src] || 0) + amt;
+      });
+
+      return {
+        daysCount,
+        totalSpent,
+        dailyAvg: totalSpent / daysCount,
+        bankSpent,
+        cashSpent,
+        bySource
+      };
     }
 
     function parseRawBilling(text, fallbackDate) {
@@ -679,19 +880,19 @@
       return formatted;
     }
 
-    function buildPersonReport(personName, monthFilter = 'all', bankFilter = 'all') {
+    function buildPersonReport(personName, bankFilter = 'all', cutoffFilter = 'all') {
       const rows = [];
       let total = 0;
       let paid = 0;
       let remaining = 0;
 
       state.billingCards.forEach(card => {
-        const monthLabel = formatMonthYear(card.date);
-        if (monthFilter !== 'all' && monthLabel !== monthFilter) return;
         if (bankFilter !== 'all' && card.bank !== bankFilter) return;
 
         (card.items || []).forEach(item => {
           if (String(item.person || '').toLowerCase() !== String(personName || '').toLowerCase()) return;
+          const dt = item.date || card.date;
+          if (cutoffFilter !== 'all' && getCutoffKey(dt) !== cutoffFilter) return;
           const amt = Number(item.amount) || 0;
           const pAmt = getItemPaidAmount(item);
           const rem = getItemRemaining(item);
@@ -700,7 +901,7 @@
           remaining += rem;
           rows.push({
             bank: card.bank,
-            date: item.date || card.date,
+            date: dt,
             name: item.name,
             amount: amt,
             paidAmount: pAmt,
@@ -710,9 +911,10 @@
         });
       });
 
+      const cutoffLabel = cutoffFilter === '1-15' ? '1–15 Cut-off' : cutoffFilter === '16-end' ? '16–End Cut-off' : 'All Cut-offs';
       const lines = [
         `📋 Billing Report — ${personName}`,
-        `Filter: ${monthFilter === 'all' ? 'All Months' : monthFilter} • ${bankFilter === 'all' ? 'All Banks' : bankFilter}`,
+        `Filter: ${bankFilter === 'all' ? 'All Banks' : bankFilter} • ${cutoffLabel}`,
         ''
       ];
 
@@ -733,8 +935,11 @@
         lines.push(`Remaining to Pay: ${formatPeso(remaining)}`);
       }
 
-      if (state.profile.bankDetails.trim()) {
-        lines.push('', '💳 Payment Details:', state.profile.bankDetails.trim());
+      if (state.profile.bankCardsNotes.length) {
+        lines.push('', '💳 Payment Details:');
+        state.profile.bankCardsNotes.forEach(n => {
+          lines.push(`- ${n.title}: ${n.details}`);
+        });
       }
 
       return { rows, total, paid, remaining, text: lines.join('\n') };
@@ -770,8 +975,8 @@
         { id: 'profile', label: remindersCount > 0 ? `Profile (${remindersCount})` : 'Profile' },
         { id: 'reports', label: 'Reports' }
       ];
-
       const avatar = getAvatarPreset(state.profile.avatarId);
+
       return `
         <header class="flex items-center justify-between gap-3 rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] px-4 py-3 shadow-xs">
           <div class="flex items-center gap-2.5 min-w-0">
@@ -802,6 +1007,7 @@
 
     function renderProfileTab(reminders) {
       const avatar = getAvatarPreset(state.profile.avatarId);
+      const bankNames = state.accounts.filter(a => !a.isCash).map(a => a.name);
 
       const avatarGrid = AVATAR_PRESETS.map(preset => `
         <button
@@ -818,23 +1024,62 @@
         </button>
       `).join('');
 
+      const stackableBanksHtml = state.profile.bankCardsNotes.length
+        ? state.profile.bankCardsNotes.map((bn, idx) => `
+            <div class="rounded-2xl border border-[#E8DFD1] bg-white p-3.5 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <div class="font-bold text-sm text-[#2E2A26]">${escapeHtml(bn.title)}</div>
+                <div class="flex items-center gap-1">
+                  ${idx > 0 ? `<button type="button" data-move-bank-note="${escapeHtml(bn.id)}::up" class="rounded-lg border border-[#E8DFD1] px-2 py-0.5 text-[11px]">↑</button>` : ''}
+                  ${idx < state.profile.bankCardsNotes.length - 1 ? `<button type="button" data-move-bank-note="${escapeHtml(bn.id)}::down" class="rounded-lg border border-[#E8DFD1] px-2 py-0.5 text-[11px]">↓</button>` : ''}
+                  <button type="button" data-copy-bank-note="${escapeHtml(bn.id)}" class="rounded-lg bg-[#F4EFE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#2E2A26]">Copy</button>
+                  <button type="button" data-edit-bank-note="${escapeHtml(bn.id)}" class="rounded-lg border border-[#E8DFD1] px-2 py-0.5 text-[11px]">Edit</button>
+                  <button type="button" data-delete-bank-note="${escapeHtml(bn.id)}" class="rounded-lg border border-[#F0D8D3] bg-[#FDF6F5] px-2 py-0.5 text-[11px] text-[#B55D4C]">×</button>
+                </div>
+              </div>
+              <div class="text-xs text-[#5A5045] whitespace-pre-wrap">${escapeHtml(bn.details)}</div>
+            </div>
+          `).join('')
+        : `<div class="rounded-2xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] p-4 text-center text-xs text-[#766B5D]">No bank-detail cards yet. Tap <strong>+ Bank Note</strong> to stack one.</div>`;
+
+      const cashNotesHtml = state.profile.cashNotes.length
+        ? state.profile.cashNotes.map(cn => {
+            const modeLabel = cn.cashMode === 'cash_specific'
+              ? `Cash (from ${cn.cashSourceBank || 'Bank'})`
+              : cn.cashMode === 'cash_opening'
+                ? 'Cash (Opening / Wallet)'
+                : cn.cashMode === 'cash_auto'
+                  ? 'Cash (Auto-match bank)'
+                  : 'Bank / E-Wallet';
+            return `
+              <div class="rounded-2xl border border-[#E8DFD1] bg-white p-3.5 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="rounded-full bg-[#F4EFE6] px-2.5 py-0.5 text-[10px] font-bold text-[#5A5045]">${escapeHtml(modeLabel)} • ${escapeHtml(formatShortDate(cn.date))}</span>
+                  <button type="button" data-delete-cash-note="${escapeHtml(cn.id)}" class="text-xs text-[#B55D4C] hover:underline">Delete</button>
+                </div>
+                <div class="text-xs text-[#2E2A26] whitespace-pre-wrap">${escapeHtml(cn.text)}</div>
+              </div>
+            `;
+          }).join('')
+        : `<div class="rounded-2xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] p-4 text-center text-xs text-[#766B5D]">No notes yet. Add a note with cash options or reminders below.</div>`;
+
       const remindersHtml = reminders.length
         ? reminders.map(r => `
             <div class="rounded-2xl border border-[#E7D8B9] bg-[#FFF9EC] p-3.5 space-y-2">
               <div class="flex items-start justify-between gap-2">
                 <div>
-                  <span class="rounded-full bg-[#EFE3C6] px-2 py-0.5 text-[10px] font-bold text-[#6E5320]">AI Note Tip • ${escapeHtml(r.direction)}</span>
+                  <span class="rounded-full bg-[#EFE3C6] px-2 py-0.5 text-[10px] font-bold text-[#6E5320]">AI Reminder • ${escapeHtml(r.direction)}</span>
                   <div class="mt-1 text-sm font-bold text-[#2E2A26]">${escapeHtml(r.title)}</div>
-                  <div class="text-xs text-[#6D6255]">From note: “${escapeHtml(r.line)}”</div>
+                  <div class="text-xs text-[#6D6255]">“${escapeHtml(r.line)}”</div>
                 </div>
               </div>
               <div class="flex flex-wrap gap-1.5">
-                <button type="button" data-snooze-reminder="${escapeHtml(r.id)}" class="rounded-xl border border-[#DFD5C5] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#5A5045] hover:bg-[#F4EFE6]">Snooze 24h</button>
-                <button type="button" data-dismiss-reminder="${escapeHtml(r.id)}" class="rounded-xl border border-[#F0D8D3] bg-[#FDF6F5] px-2.5 py-1 text-[11px] font-semibold text-[#B55D4C] hover:bg-[#FBE8E4]">Dismiss</button>
+                <button type="button" data-snooze-reminder="${escapeHtml(r.id)}" class="rounded-xl border border-[#DFD5C5] bg-white px-2.5 py-1 text-[11px] font-semibold">Snooze 24h</button>
+                <button type="button" data-dismiss-reminder="${escapeHtml(r.id)}" class="rounded-xl border border-[#F0D8D3] bg-[#FDF6F5] px-2.5 py-1 text-[11px] font-semibold text-[#B55D4C]">Dismiss</button>
               </div>
             </div>
           `).join('')
-        : `<div class="rounded-2xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] p-4 text-center text-xs text-[#766B5D]">No active reminders detected. Write notes like <code class="rounded bg-[#EFE7D8] px-1">Nic borrowed 100 December 1, 2026.</code> to get smart suggestions.</div>`;
+        : `<div class="rounded-2xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] p-3 text-center text-xs text-[#766B5D]">No active AI reminders right now.</div>`;
 
       return `
         <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-4">
@@ -842,75 +1087,92 @@
             <div class="h-20 w-20 shrink-0 overflow-hidden rounded-3xl border border-[#E8DFD1] ${avatar.anim}">
               ${avatar.svg}
             </div>
-            <div class="flex-1 min-w-0 space-y-2">
-              <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <div class="sm:col-span-2">
-                  <label class="block text-[11px] font-semibold text-[#766B5D] mb-1">Name</label>
-                  <input id="profile-name" type="text" value="${escapeHtml(state.profile.name)}" placeholder="Your name" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-                </div>
-                <div>
-                  <label class="block text-[11px] font-semibold text-[#766B5D] mb-1">Age</label>
-                  <input id="profile-age" type="text" value="${escapeHtml(state.profile.age)}" placeholder="e.g. 24" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-                </div>
+            <div class="flex-1 min-w-0 grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div class="sm:col-span-2">
+                <label class="block text-[11px] font-semibold text-[#766B5D] mb-1">Name</label>
+                <input id="profile-name" type="text" value="${escapeHtml(state.profile.name)}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-[#766B5D] mb-1">Age</label>
+                <input id="profile-age" type="text" value="${escapeHtml(state.profile.age)}" placeholder="e.g. 24" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
               </div>
             </div>
           </div>
-
           <div>
-            <div class="text-xs font-bold text-[#2E2A26] mb-2">Cute Cartoon Avatars (No Upload Needed)</div>
+            <div class="text-xs font-bold text-[#2E2A26] mb-2">Cute Animated Avatars</div>
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">${avatarGrid}</div>
-          </div>
-
-          <div class="space-y-2">
-            <div class="flex items-center justify-between">
-              <label class="text-xs font-bold text-[#2E2A26]">Bank Details (Editable &amp; Copyable)</label>
-              <button type="button" id="btn-copy-bank-details" class="rounded-full border border-[#DFD5C5] bg-[#F4EFE6] px-3 py-1 text-[11px] font-semibold text-[#2E2A26] hover:bg-[#E8DFD1]">Copy Details</button>
-            </div>
-            <textarea id="profile-bank-details" rows="3" placeholder="EastWest: 1234... / Maya: 0917..." class="w-full rounded-2xl border border-[#E8DFD1] bg-white p-3 text-xs leading-relaxed"></textarea>
           </div>
         </section>
 
-        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3.5">
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3">
           <div class="flex items-center justify-between gap-2">
             <div>
-              <h2 class="text-base font-bold text-[#2E2A26]">Notes &amp; AI Reminder Suggestions</h2>
-              <p class="text-xs text-[#766B5D]">Offline rule-based detector for borrowed money, utang, due dates &amp; amounts.</p>
+              <h2 class="text-base font-bold text-[#2E2A26]">Stackable Bank Details Notes</h2>
+              <p class="text-xs text-[#766B5D]">Separate cards for each bank so you can edit, stack &amp; copy.</p>
             </div>
-            <button type="button" id="btn-save-profile" class="rounded-full bg-[#5D7A64] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4B6552]">Save Profile</button>
+            <button type="button" id="btn-add-bank-note" class="rounded-full bg-[#2E2A26] px-3.5 py-2 text-xs font-semibold text-white">+ Bank Note</button>
+          </div>
+          <div class="space-y-2.5">${stackableBanksHtml}</div>
+        </section>
+
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3.5">
+          <div>
+            <h2 class="text-base font-bold text-[#2E2A26]">Notes, Cash Options &amp; AI Reminders</h2>
+            <p class="text-xs text-[#766B5D]">Sums multiple amounts automatically (e.g. “Josephine borrowed 100 for food and 200 for drinks” → ₱300.00).</p>
           </div>
 
-          <textarea id="profile-notes" rows="4" placeholder="Example: Nic borrowed 100 December 1, 2026." class="w-full rounded-2xl border border-[#E8DFD1] bg-white p-3 text-xs leading-relaxed"></textarea>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-note-preset="withdrawal" class="rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-3 py-1 text-[11px] font-semibold">Cash Withdrawal</button>
+            <button type="button" data-note-preset="expense" class="rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-3 py-1 text-[11px] font-semibold">Cash Expense</button>
+            <button type="button" data-note-preset="utang" class="rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-3 py-1 text-[11px] font-semibold">Cash Utang / Borrowed</button>
+          </div>
 
-          <div class="space-y-2">
-            <div class="text-xs font-bold text-[#2E2A26]">Detected Reminders (${reminders.length})</div>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <select id="note-cash-mode" class="rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs font-semibold">
+              <option value="cash_auto">Cash (Auto-match bank)</option>
+              <option value="cash_specific">Cash (From specific bank)</option>
+              <option value="cash_opening">Cash (Opening / Wallet)</option>
+              <option value="bank">Bank / E-Wallet</option>
+            </select>
+            <select id="note-cash-bank" class="rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs font-semibold">
+              ${bankNames.length ? bankNames.map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('') : '<option value="BDO Bank">BDO Bank</option>'}
+            </select>
+          </div>
+
+          <textarea id="note-composer-text" rows="2" placeholder="Write a note... e.g. Josephine borrowed 100 for food and 200 for drinks." class="w-full rounded-2xl border border-[#E8DFD1] bg-white p-3 text-xs"></textarea>
+          <button type="button" id="btn-add-cash-note" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-xs font-semibold text-white">Save Note</button>
+
+          <div class="space-y-2 pt-1">
+            <div class="text-xs font-bold text-[#2E2A26]">AI Reminder Suggestions (${reminders.length})</div>
             ${remindersHtml}
+          </div>
+
+          <div class="space-y-2 pt-1">
+            <div class="text-xs font-bold text-[#2E2A26]">Saved Notes (${state.profile.cashNotes.length})</div>
+            ${cashNotesHtml}
           </div>
         </section>
       `;
     }
 
     function renderReportsTab() {
-      const months = Array.from(new Set(state.billingCards.map(c => formatMonthYear(c.date))));
       const banks = Array.from(new Set(state.billingCards.map(c => c.bank)));
       const peopleList = Array.from(new Set([
         ...state.people,
         ...state.billingCards.flatMap(c => (c.items || []).map(i => i.person))
       ]));
+      if (!peopleList.includes(reportPerson)) reportPerson = peopleList[0] || 'Sem';
 
-      if (!peopleList.includes(reportPerson)) {
-        reportPerson = peopleList[0] || 'Sem';
-      }
-
-      const report = buildPersonReport(reportPerson, reportMonth, reportBank);
+      const report = buildPersonReport(reportPerson, reportBank, reportCutoff);
 
       return `
         <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-base font-bold text-[#2E2A26]">Per-Person Billing Report Generator</h2>
-              <p class="text-xs text-[#766B5D]">Pick a person (like Nic) to generate an updated report for Messenger/Viber.</p>
+              <p class="text-xs text-[#766B5D]">Generate updated bill summaries for Messenger/Viber.</p>
             </div>
-            <button type="button" id="btn-copy-person-report" class="rounded-full bg-[#2E2A26] px-4 py-2 text-xs font-semibold text-white hover:bg-[#463E36]">Copy Report</button>
+            <button type="button" id="btn-copy-person-report" class="rounded-full bg-[#2E2A26] px-4 py-2 text-xs font-semibold text-white">Copy Report</button>
           </div>
 
           <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
@@ -921,17 +1183,18 @@
               </select>
             </div>
             <div>
-              <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Month</label>
-              <select id="report-month-select" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs font-semibold">
-                <option value="all" ${reportMonth === 'all' ? 'selected' : ''}>All Months</option>
-                ${months.map(m => `<option value="${escapeHtml(m)}" ${m === reportMonth ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('')}
-              </select>
-            </div>
-            <div>
               <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Bank</label>
               <select id="report-bank-select" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs font-semibold">
                 <option value="all" ${reportBank === 'all' ? 'selected' : ''}>All Banks</option>
                 ${banks.map(b => `<option value="${escapeHtml(b)}" ${b === reportBank ? 'selected' : ''}>${escapeHtml(b)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Cut-off</label>
+              <select id="report-cutoff-select" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs font-semibold">
+                <option value="all" ${reportCutoff === 'all' ? 'selected' : ''}>All Cut-offs</option>
+                <option value="1-15" ${reportCutoff === '1-15' ? 'selected' : ''}>1–15 Cut-off</option>
+                <option value="16-end" ${reportCutoff === '16-end' ? 'selected' : ''}>16–End Cut-off</option>
               </select>
             </div>
           </div>
@@ -942,7 +1205,7 @@
             <div><div class="text-[11px] text-[#766B5D]">Remaining</div><div class="text-sm font-bold text-[#B55D4C]">${escapeHtml(formatPeso(report.remaining))}</div></div>
           </div>
 
-          <textarea id="report-output-textarea" readonly rows="11" class="w-full rounded-2xl border border-[#E8DFD1] bg-white p-3.5 text-xs leading-relaxed text-[#2E2A26] tabular-nums">${escapeHtml(report.text)}</textarea>
+          <textarea id="report-output-textarea" readonly rows="11" class="w-full rounded-2xl border border-[#E8DFD1] bg-white p-3.5 text-xs leading-relaxed tabular-nums">${escapeHtml(report.text)}</textarea>
         </section>
       `;
     }
@@ -951,104 +1214,161 @@
       const semBills = getSemBillsSummary();
       const formulaCalc = computeFormulaBalance(semBills.remaining);
       const formulaText = getFormulaString();
+      const spendStats = computeSpendRangeSummary();
       const isResetEmpty = localStorage.getItem(RESET_FLAG_KEY) === '1' && state.accounts.length === 0 && state.billingCards.length === 0;
-
-      const cutoffButtons = [
-        { key: 'all', label: 'All Month' },
-        { key: '1-15', label: '1–15 Cut-off' },
-        { key: '16-end', label: '16–End Cut-off' }
-      ].map(btn => `
-        <button
-          type="button"
-          data-cutoff="${btn.key}"
-          class="rounded-full px-3 py-1 text-xs font-medium transition ${
-            state.cutoffFilter === btn.key
-              ? 'bg-[#2E2A26] text-[#FFFDF9]'
-              : 'bg-[#F4EFE6] text-[#6D6255] hover:bg-[#E8DFD1]'
-          }"
-        >${btn.label}</button>
-      `).join('');
 
       const breakdownRows = formulaCalc.terms.map(t => `
         <div class="flex items-center justify-between text-xs">
-          <span class="text-[#6D6255]">${t.sign === '+' ? '+' : '−'} ${escapeHtml(t.acc.name)}</span>
-          <span class="font-semibold tabular-nums ${t.sign === '+' ? 'text-[#2E2A26]' : 'text-[#B55D4C]'}">${escapeHtml(formatPeso(t.acc.balance))}</span>
+          <span class="text-[#B8AFA3]">${t.sign === '+' ? '+' : '−'} ${escapeHtml(t.acc.name)}</span>
+          <span class="font-semibold tabular-nums ${t.sign === '+' ? 'text-[#F5EFE6]' : 'text-[#E69A8B]'}">${escapeHtml(formatPeso(t.acc.balance))}</span>
         </div>
       `).join('');
 
-      const topCardHtml = `
-        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs sm:p-6">
+      // 1. Dark Espresso Hero Card
+      const heroCardHtml = `
+        <section class="rounded-3xl border border-[#3B332C] bg-[#221D19] p-5 text-[#FFFDF9] shadow-lg sm:p-6 space-y-3.5">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="flex items-center gap-3">
-              <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#E8DFD1] bg-[#F4EFE6] text-2xl" aria-hidden="true">💵</div>
+              <div class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-[#473E36] bg-[#302923] text-2xl">💵</div>
               <div>
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-[#766B5D]">My Remaining Money</p>
-                <h1 class="text-3xl font-extrabold tracking-tight tabular-nums text-[#2E2A26] sm:text-4xl">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-[#C7BCAE]">My Remaining Money</p>
+                <h1 class="text-3xl font-extrabold tracking-tight tabular-nums text-[#FFFDF9] sm:text-4xl">
                   ${escapeHtml(formatPeso(formulaCalc.total))}
                 </h1>
               </div>
             </div>
-            <button type="button" id="btn-open-formula" class="rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-3.5 py-2 text-xs font-semibold text-[#2E2A26] hover:bg-[#F4EFE6] transition">
-              ⚙ Customize Formula
+            <button type="button" id="btn-open-formula" class="rounded-full border border-[#4C433B] bg-[#302923] px-3.5 py-2 text-xs font-semibold text-[#F5EFE6] hover:bg-[#3C332B]">
+              ⚙ Formula
             </button>
           </div>
 
-          <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[#FAF6F0] border border-[#E8DFD1] px-3.5 py-2.5 text-xs text-[#5D5347]">
-            <div class="truncate font-medium"><span class="text-[#766B5D]">Formula:</span> ${escapeHtml(formulaText)}</div>
-            <button type="button" id="btn-toggle-breakdown" class="shrink-0 font-semibold text-[#5D7A64] underline underline-offset-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#383029] bg-[#191512] px-3.5 py-2.5 text-xs text-[#D6CEC2]">
+            <div class="truncate"><span class="text-[#9A8F82]">Formula:</span> ${escapeHtml(formulaText)}</div>
+            <button type="button" id="btn-toggle-breakdown" class="shrink-0 font-semibold text-[#9EC2A7] underline underline-offset-2">
               ${showFormulaBreakdown ? 'Hide math' : 'Math breakdown'}
             </button>
           </div>
 
           ${showFormulaBreakdown ? `
-            <div class="mt-3 space-y-1.5 rounded-2xl border border-[#E8DFD1] bg-white p-3.5">
-              ${breakdownRows || '<div class="text-xs text-[#766B5D]">No bank cards toggled ON.</div>'}
+            <div class="space-y-1.5 rounded-2xl border border-[#383029] bg-[#181411] p-3.5">
+              ${breakdownRows || '<div class="text-xs text-[#9A8F82]">No bank cards toggled ON.</div>'}
               ${state.formula.subtractUnpaidSemBills ? `
-                <div class="flex items-center justify-between text-xs border-t border-[#F0E9DE] pt-1.5">
-                  <span class="text-[#6D6255]">− Sem's Unpaid Bills</span>
-                  <span class="font-semibold tabular-nums text-[#B55D4C]">${escapeHtml(formatPeso(semBills.remaining))}</span>
+                <div class="flex items-center justify-between text-xs border-t border-[#2E2722] pt-1.5">
+                  <span class="text-[#B8AFA3]">− Sem's Unpaid Bills</span>
+                  <span class="font-semibold tabular-nums text-[#E69A8B]">${escapeHtml(formatPeso(semBills.remaining))}</span>
                 </div>
               ` : ''}
             </div>
           ` : ''}
+        </section>
+      `;
 
-          <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap items-center gap-1.5">${cutoffButtons}</div>
-            <button type="button" id="btn-manage-people" class="rounded-full border border-[#E8DFD1] bg-white px-3 py-1 text-xs font-medium text-[#2E2A26] hover:bg-[#FAF6F0]">
-              👥 People (${state.people.length})
-            </button>
+      // 2. Custom Day-Range Spend Tracker directly beneath hero card
+      const sourceEntries = Object.entries(spendStats.bySource);
+      const sourceChipsHtml = sourceEntries.length
+        ? sourceEntries.map(([src, amt]) => `
+            <span class="rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-2.5 py-1 text-[11px] font-semibold tabular-nums text-[#2E2A26]">
+              ${escapeHtml(src)}: ${escapeHtml(formatPeso(amt))}
+            </span>
+          `).join('')
+        : `<span class="text-xs text-[#766B5D]">No logged expenses in this date range yet.</span>`;
+
+      const spendRangeHtml = `
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-[#2E2A26]">Custom Day-Range Spend</h2>
+              <p class="text-[11px] text-[#766B5D]">Cash withdrawals link to banks without double-counting.</p>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="btn-toggle-my-share" class="rounded-full border px-3 py-1 text-[11px] font-semibold ${
+                state.spendRange.myShareOnly ? 'border-[#2E2A26] bg-[#2E2A26] text-white' : 'border-[#E8DFD1] bg-white text-[#5A5045]'
+              }">${state.spendRange.myShareOnly ? 'My Share Only' : 'All People'}</button>
+              <button type="button" id="btn-log-spend" class="rounded-full bg-[#5D7A64] px-3 py-1 text-[11px] font-semibold text-white">+ Log Spend</button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap gap-1.5">
+            ${[
+              { k: '7d', label: '7d' },
+              { k: '14d', label: '14d' },
+              { k: '30d', label: '30d' },
+              { k: '1-15', label: '1–15' },
+              { k: '16-end', label: '16–End' }
+            ].map(p => `
+              <button type="button" data-spend-preset="${p.k}" class="rounded-full px-3 py-1 text-xs font-semibold ${
+                state.spendRange.preset === p.k ? 'bg-[#2E2A26] text-white' : 'bg-[#F4EFE6] text-[#6D6255]'
+              }">${p.label}</button>
+            `).join('')}
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <input id="spend-from-input" type="date" value="${escapeHtml(state.spendRange.from)}" class="rounded-xl border border-[#E8DFD1] bg-white px-3 py-1.5 text-xs" />
+            <input id="spend-to-input" type="date" value="${escapeHtml(state.spendRange.to)}" class="rounded-xl border border-[#E8DFD1] bg-white px-3 py-1.5 text-xs" />
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 rounded-2xl bg-[#FAF6F0] p-3 text-center tabular-nums border border-[#E8DFD1]">
+            <div><div class="text-[10px] text-[#766B5D]">Total Spent</div><div class="text-sm font-extrabold">${escapeHtml(formatPeso(spendStats.totalSpent))}</div></div>
+            <div><div class="text-[10px] text-[#766B5D]">Daily Avg (${spendStats.daysCount}d)</div><div class="text-sm font-bold text-[#5D7A64]">${escapeHtml(formatPeso(spendStats.dailyAvg))}</div></div>
+            <div><div class="text-[10px] text-[#766B5D]">Cash / Bank</div><div class="text-xs font-bold">${escapeHtml(formatPeso(spendStats.cashSpent))} / ${escapeHtml(formatPeso(spendStats.bankSpent))}</div></div>
+          </div>
+
+          <div class="flex flex-wrap gap-1.5">${sourceChipsHtml}</div>
+        </section>
+      `;
+
+      // 3. Flipped Paycheck-to-Cutoff Pairing Banner
+      const cutoffBannerHtml = `
+        <section class="rounded-2xl border border-[#E8DFD1] bg-[#F4EFE6] px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="space-y-0.5">
+            <div class="font-bold text-[#2E2A26]">Paycheck → Cut-off Pairing</div>
+            <div class="text-[#5A5045]">End-of-month salary (28th–31st) pays <strong>1st–15th</strong> bills • 15th salary pays <strong>16th–End</strong> bills.</div>
+          </div>
+          <div class="flex items-center gap-1">
+            ${[
+              { k: 'all', l: 'All' },
+              { k: '1-15', l: '1–15' },
+              { k: '16-end', l: '16–End' }
+            ].map(b => `
+              <button type="button" data-cutoff="${b.k}" class="rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                state.cutoffFilter === b.k ? 'bg-[#2E2A26] text-white' : 'bg-white text-[#5A5045]'
+              }">${b.l}</button>
+            `).join('')}
           </div>
         </section>
       `;
 
+      // 4. Bank / Cash Cards
       const accountCardsHtml = state.accounts.map(acc => {
         const sign = state.formula.signs[acc.id] || 'off';
-        const signBadge = sign === '+'
-          ? `<span class="rounded-full bg-[#E5F1E7] px-2 py-0.5 text-[10px] font-bold text-[#356342]">+ Formula</span>`
+        const badge = sign === '+'
+          ? `<span class="rounded-full bg-[#E5F1E7] px-2 py-0.5 text-[10px] font-bold text-[#356342]">+</span>`
           : sign === '-'
-            ? `<span class="rounded-full bg-[#FBEAE7] px-2 py-0.5 text-[10px] font-bold text-[#9C3F2E]">− Formula</span>`
+            ? `<span class="rounded-full bg-[#FBEAE7] px-2 py-0.5 text-[10px] font-bold text-[#9C3F2E]">−</span>`
             : `<span class="rounded-full bg-[#F4EFE6] px-2 py-0.5 text-[10px] font-medium text-[#766B5D]">Off</span>`;
 
         return `
           <div class="rounded-2xl border border-[#E8DFD1] bg-white p-4 flex flex-col justify-between gap-3">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-1.5">
+                <div class="flex items-center gap-1.5">
                   <h3 class="truncate text-sm font-bold text-[#2E2A26]">${escapeHtml(acc.name)}</h3>
-                  ${signBadge}
+                  ${acc.isCash ? '<span class="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]">Cash</span>' : ''}
+                  ${badge}
                 </div>
-                <p class="text-[11px] text-[#766B5D]">${escapeHtml(acc.role)} • ${escapeHtml(formatShortDate(acc.updatedAt?.slice(0, 10) || todayISO()))}</p>
+                <p class="text-[11px] text-[#766B5D]">${escapeHtml(acc.role)}</p>
               </div>
               <div class="flex items-center gap-1 shrink-0">
-                <button type="button" data-edit-account="${escapeHtml(acc.id)}" class="rounded-lg border border-[#E8DFD1] bg-[#FFFDF9] px-2 py-1 text-[11px] font-medium text-[#5A5045] hover:bg-[#F4EFE6]">Edit</button>
-                <button type="button" data-delete-account="${escapeHtml(acc.id)}" aria-label="Delete account" class="rounded-lg border border-[#F0D8D3] bg-[#FDF6F5] px-2 py-1 text-[11px] font-medium text-[#B55D4C] hover:bg-[#FBE8E4]">×</button>
+                <button type="button" data-edit-account="${escapeHtml(acc.id)}" class="rounded-lg border border-[#E8DFD1] px-2 py-1 text-[11px]">Edit</button>
+                <button type="button" data-delete-account="${escapeHtml(acc.id)}" class="rounded-lg border border-[#F0D8D3] bg-[#FDF6F5] px-2 py-1 text-[11px] text-[#B55D4C]">×</button>
               </div>
             </div>
             <div class="text-2xl font-extrabold tabular-nums text-[#2E2A26]">${escapeHtml(formatPeso(acc.balance))}</div>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <button type="button" data-tx-account="${escapeHtml(acc.id)}::add" class="flex-1 rounded-xl bg-[#EEF6F0] px-2.5 py-2 text-xs font-semibold text-[#2D5A3B] hover:bg-[#DFF0E4]">+ Add</button>
-              <button type="button" data-tx-account="${escapeHtml(acc.id)}::minus" class="flex-1 rounded-xl bg-[#FDF0ED] px-2.5 py-2 text-xs font-semibold text-[#9E3F2F] hover:bg-[#FAE0DA]">− Minus</button>
-              <button type="button" data-save-to-savings="${escapeHtml(acc.id)}" class="rounded-xl border border-[#E8DFD1] bg-[#FAF6F0] px-2.5 py-2 text-xs font-semibold text-[#5A5045] hover:bg-[#EFE7D8]">🏦 Save</button>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" data-tx-account="${escapeHtml(acc.id)}::add" class="flex-1 rounded-xl bg-[#EEF6F0] px-2.5 py-2 text-xs font-semibold text-[#2D5A3B]">+ Add</button>
+              <button type="button" data-tx-account="${escapeHtml(acc.id)}::minus" class="flex-1 rounded-xl bg-[#FDF0ED] px-2.5 py-2 text-xs font-semibold text-[#9E3F2F]">− Minus</button>
+              <button type="button" data-save-to-savings="${escapeHtml(acc.id)}" class="rounded-xl border border-[#E8DFD1] bg-[#FAF6F0] px-2.5 py-2 text-xs font-semibold">Save</button>
+              ${!acc.isCash ? `<button type="button" data-withdraw-cash="${escapeHtml(acc.id)}" class="rounded-xl border border-[#E7D8B9] bg-[#FFF9EC] px-2.5 py-2 text-xs font-semibold text-[#6E5320]">Cash</button>` : ''}
             </div>
           </div>
         `;
@@ -1058,60 +1378,34 @@
         <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-base font-bold text-[#2E2A26]">My Accounts &amp; Banks</h2>
-              <p class="text-xs text-[#766B5D]">Add, edit, or delete any bank/wallet card.</p>
+              <h2 class="text-base font-bold text-[#2E2A26]">Banks &amp; Cash Wallets</h2>
+              <p class="text-xs text-[#766B5D]">Use <strong>Cash</strong> to withdraw from a bank into your cash wallet.</p>
             </div>
-            <button type="button" id="btn-add-account" class="rounded-full bg-[#2E2A26] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#463E36]">+ Add Card</button>
+            <div class="flex items-center gap-1.5">
+              <button type="button" id="btn-manage-people" class="rounded-full border border-[#E8DFD1] bg-white px-3 py-1.5 text-xs font-semibold">👥 ${state.people.length}</button>
+              <button type="button" id="btn-add-account" class="rounded-full bg-[#2E2A26] px-3.5 py-1.5 text-xs font-semibold text-white">+ Card</button>
+            </div>
           </div>
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            ${accountCardsHtml || '<div class="col-span-full rounded-2xl border border-dashed border-[#E8DFD1] p-6 text-center text-xs text-[#766B5D]">No bank cards yet. Tap <strong>+ Add Card</strong>.</div>'}
+            ${accountCardsHtml || '<div class="col-span-full rounded-2xl border border-dashed border-[#E8DFD1] p-6 text-center text-xs text-[#766B5D]">No cards yet.</div>'}
           </div>
         </section>
       `;
 
-      const semEntriesHtml = semBills.entries.length
-        ? semBills.entries.map(({ card, item, date, amount, remaining }) => {
-            const paid = isItemFullyPaid(item);
-            return `
-              <div class="flex items-center justify-between gap-3 rounded-xl border border-[#E8DFD1] bg-white px-3.5 py-2.5 text-xs">
-                <div class="min-w-0">
-                  <div class="font-semibold ${paid ? 'line-through text-[#8C8275]' : 'text-[#2E2A26]'} truncate">${escapeHtml(item.name)}</div>
-                  <div class="text-[11px] text-[#766B5D]">${escapeHtml(card.bank)} • 📅 ${escapeHtml(formatShortDate(date))} • ${escapeHtml(getCutoffLabel(date))}</div>
-                </div>
-                <div class="text-right shrink-0 tabular-nums">
-                  <div class="font-bold text-[#2E2A26]">${escapeHtml(formatPeso(amount))}</div>
-                  <div class="text-[10px] ${paid ? 'text-[#5D7A64]' : 'text-[#B55D4C]'}">${paid ? 'Paid' : `Rem ${escapeHtml(formatPeso(remaining))}`}</div>
-                </div>
-              </div>
-            `;
-          }).join('')
-        : `<div class="rounded-xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] p-4 text-center text-xs text-[#766B5D]">No bills under <strong>Sem ★</strong> for this cut-off filter.</div>`;
-
-      const semBillsSectionHtml = `
-        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="text-base font-bold text-[#2E2A26]">Need to Pay — Sem ★</h2>
-              <p class="text-xs text-[#766B5D]">Auto-synced from every billing card under your name.</p>
-            </div>
-            <div class="flex items-center gap-2 text-xs tabular-nums">
-              <span class="rounded-full bg-[#F4EFE6] px-3 py-1 font-semibold">Total ${escapeHtml(formatPeso(semBills.total))}</span>
-              <span class="rounded-full bg-[#FBEAE7] px-3 py-1 font-semibold text-[#9C3F2E]">Rem ${escapeHtml(formatPeso(semBills.remaining))}</span>
-            </div>
-          </div>
-          <div class="space-y-2 max-h-60 overflow-y-auto">${semEntriesHtml}</div>
-        </section>
-      `;
-
+      // 5. Auto-Sort Raw Billing Board (Reset button, NO Load Example, Overall Total strip)
       const rawPreview = parseRawBilling(state.rawBillingDraft, state.rawBillingDate);
       const rawGrouped = {};
       rawPreview.parsed.forEach(p => {
         if (!rawGrouped[p.person]) rawGrouped[p.person] = [];
         rawGrouped[p.person].push(p);
       });
-      const rawPreviewChips = Object.entries(rawGrouped).map(([person, items]) => {
+      const rawOverallTotal = rawPreview.parsed.reduce((s, p) => s + p.amount, 0);
+      const rawSemTotal = (rawGrouped['Sem'] || []).reduce((s, p) => s + p.amount, 0);
+      const rawOthersTotal = rawOverallTotal - rawSemTotal;
+
+      const rawChips = Object.entries(rawGrouped).map(([person, items]) => {
         const sum = items.reduce((s, x) => s + x.amount, 0);
-        return `<span class="rounded-full border border-[#E8DFD1] bg-white px-2.5 py-1 text-[11px] font-semibold tabular-nums">${escapeHtml(person)}${person.toLowerCase() === 'sem' ? ' ★' : ''}: ${escapeHtml(formatPeso(sum))} (${items.length})</span>`;
+        return `<span class="rounded-full border border-[#E8DFD1] bg-white px-2.5 py-1 text-[11px] font-semibold tabular-nums">${escapeHtml(person)}: ${escapeHtml(formatPeso(sum))} (${items.length})</span>`;
       }).join('');
 
       const autoSortSectionHtml = `
@@ -1119,171 +1413,114 @@
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-base font-bold text-[#2E2A26]">⚡ Auto-Sort Raw Billing Board</h2>
-              <p class="text-xs text-[#766B5D]">Paste lines like <code class="rounded bg-[#F4EFE6] px-1 py-0.5">sem-cardboard-200</code> to auto-group &amp; generate a card.</p>
+              <p class="text-xs text-[#766B5D]">Format: <code class="rounded bg-[#F4EFE6] px-1">name-item-price</code></p>
             </div>
-            <button type="button" id="btn-load-raw-example" class="rounded-full border border-[#E8DFD1] bg-white px-3 py-1 text-xs font-medium text-[#5A5045] hover:bg-[#F4EFE6]">Load Example</button>
+            <button type="button" id="btn-reset-raw-board" class="rounded-full border border-[#F0D8D3] bg-[#FDF6F5] px-3 py-1 text-xs font-semibold text-[#B55D4C]">Reset</button>
           </div>
 
-          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            <div>
-              <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Bank / Biller</label>
-              <input id="raw-bank-input" type="text" value="${escapeHtml(state.rawBillingBank)}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs" />
-            </div>
-            <div>
-              <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Specific Billing Date</label>
-              <input id="raw-date-input" type="date" value="${escapeHtml(state.rawBillingDate)}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs" />
-            </div>
-            <div>
-              <label class="block text-[11px] font-semibold text-[#6D6255] mb-1">Detected Cut-off</label>
-              <div class="flex h-[34px] items-center rounded-xl border border-[#E8DFD1] bg-[#F4EFE6] px-3 text-xs font-semibold text-[#5A5045]">
-                ${escapeHtml(getCutoffLabel(state.rawBillingDate))}
-              </div>
-            </div>
+          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <input id="raw-bank-input" type="text" value="${escapeHtml(state.rawBillingBank)}" placeholder="Bank name" class="rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs" />
+            <input id="raw-date-input" type="date" value="${escapeHtml(state.rawBillingDate)}" class="rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs" />
           </div>
 
-          <textarea id="raw-billing-textarea" rows="4" class="w-full rounded-2xl border border-[#E8DFD1] bg-white p-3 text-xs leading-relaxed">${escapeHtml(state.rawBillingDraft)}</textarea>
+          <textarea id="raw-billing-textarea" rows="3" placeholder="sem-food-200&#10;nic-bag-150" class="w-full rounded-2xl border border-[#E8DFD1] bg-white p-3 text-xs">${escapeHtml(state.rawBillingDraft)}</textarea>
+
+          <div class="grid grid-cols-4 gap-2 rounded-2xl bg-[#FAF6F0] p-2.5 text-center tabular-nums border border-[#E8DFD1]">
+            <div><div class="text-[10px] text-[#766B5D]">Overall Total</div><div class="text-xs font-extrabold">${escapeHtml(formatPeso(rawOverallTotal))}</div></div>
+            <div><div class="text-[10px] text-[#766B5D]">Sem ★</div><div class="text-xs font-bold">${escapeHtml(formatPeso(rawSemTotal))}</div></div>
+            <div><div class="text-[10px] text-[#766B5D]">Others</div><div class="text-xs font-bold">${escapeHtml(formatPeso(rawOthersTotal))}</div></div>
+            <div><div class="text-[10px] text-[#766B5D]">Items</div><div class="text-xs font-bold">${rawPreview.parsed.length}</div></div>
+          </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex flex-wrap gap-1.5">${rawPreviewChips || '<span class="text-xs text-[#766B5D]">No valid lines yet.</span>'}</div>
-            <button type="button" id="btn-generate-raw-card" class="rounded-full bg-[#5D7A64] px-4 py-2 text-xs font-semibold text-white hover:bg-[#4B6552]">Generate &amp; Save Card</button>
+            <div class="flex flex-wrap gap-1.5">${rawChips || '<span class="text-xs text-[#766B5D]">No items parsed yet.</span>'}</div>
+            <button type="button" id="btn-generate-raw-card" class="rounded-full bg-[#5D7A64] px-4 py-2 text-xs font-semibold text-white">Generate Card</button>
           </div>
-
-          ${rawPreview.errors.length ? `
-            <div class="rounded-xl border border-[#F0D8D3] bg-[#FDF6F5] px-3 py-2 text-[11px] text-[#9C3F2E]">
-              ${rawPreview.errors.map(e => `<div>• ${escapeHtml(e)}</div>`).join('')}
-            </div>
-          ` : ''}
         </section>
       `;
 
-      const cardsByMonth = {};
-      state.billingCards.forEach(card => {
-        const monthLabel = formatMonthYear(card.date);
-        if (!cardsByMonth[monthLabel]) cardsByMonth[monthLabel] = [];
-        cardsByMonth[monthLabel].push(card);
-      });
+      // 6. Compact Expandable Billing Cards (Bank & Due in header)
+      const billingCardsHtml = state.billingCards.length
+        ? state.billingCards.map(card => {
+            const isExpanded = Boolean(state.expandedCards[card.id]);
+            const cardTotal = (card.items || []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
+            const cardRemaining = (card.items || []).reduce((s, x) => s + getItemRemaining(x), 0);
 
-      const monthSectionsHtml = Object.entries(cardsByMonth).map(([monthLabel, cards]) => {
-        const cardsHtml = cards.map(card => {
-          const grouped = {};
-          (card.items || []).forEach(it => {
-            const p = it.person || 'Sem';
-            if (!grouped[p]) grouped[p] = [];
-            grouped[p].push(it);
-          });
+            const grouped = {};
+            (card.items || []).forEach(it => {
+              const p = it.person || 'Sem';
+              if (!grouped[p]) grouped[p] = [];
+              grouped[p].push(it);
+            });
 
-          const peopleHtml = Object.entries(grouped).map(([personName, items]) => {
-            const isSem = personName.toLowerCase() === 'sem';
-            const personTotal = items.reduce((s, x) => s + (Number(x.amount) || 0), 0);
-            const personRemaining = items.reduce((s, x) => s + getItemRemaining(x), 0);
-            const allPaid = items.every(x => isItemFullyPaid(x));
-
-            const itemsHtml = items.map(item => {
-              const paidAmt = getItemPaidAmount(item);
-              const remAmt = getItemRemaining(item);
-              const fullyPaid = isItemFullyPaid(item);
-              const isPartial = !fullyPaid && paidAmt > 0;
-              const itemDate = item.date || card.date;
-
-              return `
-                <div class="flex items-start justify-between gap-3 rounded-xl border ${
-                  fullyPaid ? 'border-[#D6DFD7] bg-[#F4F8F5]/80' : 'border-[#E8DFD1] bg-white'
-                } px-3.5 py-3">
-                  <label class="flex flex-1 cursor-pointer items-start gap-3 min-w-0">
-                    <input type="checkbox" data-toggle-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" ${fullyPaid ? 'checked' : ''} class="mt-1 h-4 w-4 accent-[#5D7A64] cursor-pointer" />
-                    <div class="min-w-0 flex-1">
-                      <div class="text-sm font-medium break-words ${fullyPaid ? 'line-through text-[#8C8275]' : 'text-[#2E2A26]'}">${escapeHtml(item.name)}</div>
-                      <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-[#766B5D]">
-                        <span>📅 ${escapeHtml(formatShortDate(itemDate))}</span>
-                        <span>•</span>
-                        <span class="rounded-full bg-[#F4EFE6] px-2 py-0.5 text-[10px] font-medium">${escapeHtml(getCutoffLabel(itemDate))}</span>
-                        ${isPartial ? `<span class="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-semibold text-[#92400E]">Rem ${escapeHtml(formatPeso(remAmt))}</span>` : ''}
+            const expandedBody = !isExpanded ? '' : `
+              <div class="mt-3 pt-3 border-t border-[#F0E9DE] space-y-2.5">
+                ${Object.entries(grouped).map(([personName, items]) => {
+                  const pTotal = items.reduce((s, x) => s + (Number(x.amount) || 0), 0);
+                  const pRem = items.reduce((s, x) => s + getItemRemaining(x), 0);
+                  return `
+                    <div class="rounded-2xl border border-[#E8DFD1] bg-[#FFFDF9] p-3 space-y-2">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="text-xs font-bold">${escapeHtml(personName)} • Total ${escapeHtml(formatPeso(pTotal))} • Rem ${escapeHtml(formatPeso(pRem))}</div>
+                        <button type="button" data-report-person="${escapeHtml(personName)}" class="text-xs font-semibold text-[#5D7A64] underline">Generate Report</button>
                       </div>
+                      ${items.map(item => {
+                        const paid = isItemFullyPaid(item);
+                        const rem = getItemRemaining(item);
+                        return `
+                          <div class="flex items-center justify-between gap-2 rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-xs">
+                            <label class="flex items-center gap-2 cursor-pointer min-w-0">
+                              <input type="checkbox" data-toggle-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" ${paid ? 'checked' : ''} class="h-4 w-4 accent-[#5D7A64]" />
+                              <span class="truncate ${paid ? 'line-through text-[#8C8275]' : 'font-medium'}">${escapeHtml(item.name)}</span>
+                            </label>
+                            <div class="flex items-center gap-1.5 shrink-0 tabular-nums">
+                              <span class="font-bold">${escapeHtml(formatPeso(item.amount))}</span>
+                              ${!paid ? `<button type="button" data-partial-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-full border border-[#E8DFD1] px-2 py-0.5 text-[10px]">Rem ${escapeHtml(formatPeso(rem))}</button>` : ''}
+                            </div>
+                          </div>
+                        `;
+                      }).join('')}
                     </div>
-                  </label>
-                  <div class="flex shrink-0 flex-col items-end gap-1.5">
-                    <div class="text-sm font-semibold tabular-nums ${fullyPaid ? 'text-[#5D7A64]' : 'text-[#2E2A26]'}">${escapeHtml(formatPeso(item.amount))}</div>
-                    <div class="flex items-center gap-1">
-                      ${!fullyPaid
-                        ? `<button type="button" data-partial-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-full border border-[#E8DFD1] bg-[#FAF6F0] px-2.5 py-0.5 text-[11px] font-medium text-[#5A5045] hover:bg-[#F4EFE6]">${isPartial ? 'Pay Rem' : 'Partial'}</button>`
-                        : `<button type="button" data-reset-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-full border border-[#D6DFD7] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#5D7A64] hover:bg-[#F4F8F5]">Undo</button>`
-                      }
-                      <button type="button" data-delete-item="${escapeHtml(card.id)}::${escapeHtml(item.id)}" class="rounded-full px-1.5 py-0.5 text-[11px] text-[#A39686] hover:bg-[#FDF2F0] hover:text-[#B55D4C]">×</button>
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('');
-
-            return `
-              <div class="rounded-2xl border border-[#E8DFD1] bg-[#FFFDF9] p-3.5 space-y-2.5">
+                  `;
+                }).join('')}
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-sm font-bold text-[#2E2A26]">${escapeHtml(personName)}${isSem ? ' ★' : ''}</span>
-                    <span class="rounded-full bg-[#F4EFE6] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums">Total ${escapeHtml(formatPeso(personTotal))}</span>
-                    ${personRemaining > 0
-                      ? `<span class="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#92400E]">Rem ${escapeHtml(formatPeso(personRemaining))}</span>`
-                      : `<span class="rounded-full bg-[#DCFCE7] px-2.5 py-0.5 text-[11px] font-semibold text-[#166534]">Paid</span>`
-                    }
-                  </div>
-                  <div class="flex items-center gap-2">
-                    <button type="button" data-report-person="${escapeHtml(personName)}" class="text-xs font-semibold text-[#5A5045] underline underline-offset-2">Report</button>
-                    <button type="button" data-mark-person-paid="${escapeHtml(card.id)}::${escapeHtml(personName)}" class="text-xs font-medium text-[#5D7A64] underline underline-offset-2">${allPaid ? 'Unmark All' : 'Mark All Paid'}</button>
+                  <button type="button" data-add-item-card="${escapeHtml(card.id)}" class="rounded-xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] px-3 py-2 text-xs font-semibold">+ Add Item</button>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" data-edit-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#E8DFD1] px-3 py-1.5 text-xs">Edit</button>
+                    <button type="button" data-delete-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#F0D8D3] bg-[#FDF6F5] px-3 py-1.5 text-xs text-[#B55D4C]">Delete</button>
                   </div>
                 </div>
-                <div class="space-y-2">${itemsHtml}</div>
               </div>
             `;
-          }).join('');
 
-          const cardTotal = (card.items || []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
-          const semTotal = (card.items || []).filter(x => String(x.person).toLowerCase() === 'sem').reduce((s, x) => s + (Number(x.amount) || 0), 0);
-          const othersTotal = cardTotal - semTotal;
-
-          return `
-            <div class="rounded-3xl border border-[#E8DFD1] bg-white p-4 space-y-3">
-              <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0E9DE] pb-3">
-                <div class="flex flex-wrap items-center gap-2">
-                  <h3 class="text-base font-bold text-[#2E2A26]">${escapeHtml(card.bank)}</h3>
-                  <span class="text-xs text-[#766B5D]">📅 ${escapeHtml(formatShortDate(card.date))}</span>
-                  <span class="rounded-full bg-[#F4EFE6] px-2.5 py-0.5 text-[11px] font-medium">${escapeHtml(getCutoffLabel(card.date))}</span>
-                </div>
-                <div class="flex items-center gap-1.5">
-                  <button type="button" data-edit-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#E8DFD1] bg-[#FFFDF9] px-2.5 py-1 text-xs font-medium hover:bg-[#F4EFE6]">Edit</button>
-                  <button type="button" data-delete-card="${escapeHtml(card.id)}" class="rounded-xl border border-[#F0D8D3] bg-[#FDF6F5] px-2.5 py-1 text-xs font-medium text-[#B55D4C] hover:bg-[#FBE8E4]">Delete</button>
-                </div>
+            return `
+              <div class="rounded-2xl border border-[#E8DFD1] bg-white p-4">
+                <button type="button" data-toggle-card="${escapeHtml(card.id)}" class="w-full flex items-center justify-between gap-3 text-left">
+                  <div>
+                    <div class="text-sm font-bold text-[#2E2A26]">${escapeHtml(card.bank)}</div>
+                    <div class="text-xs text-[#766B5D]">Due: ${escapeHtml(formatShortDate(card.date))} • ${escapeHtml(getCutoffLabel(card.date))}</div>
+                  </div>
+                  <div class="text-right tabular-nums">
+                    <div class="text-sm font-extrabold text-[#2E2A26]">${escapeHtml(formatPeso(cardTotal))}</div>
+                    <div class="text-[11px] ${cardRemaining > 0 ? 'text-[#B55D4C]' : 'text-[#5D7A64]'}">${cardRemaining > 0 ? `Rem ${escapeHtml(formatPeso(cardRemaining))}` : 'Settled'} ${isExpanded ? '▴' : '▾'}</div>
+                  </div>
+                </button>
+                ${expandedBody}
               </div>
-
-              <div class="space-y-2.5">${peopleHtml || '<div class="text-xs text-[#766B5D] py-2">No items in this card yet.</div>'}</div>
-              <button type="button" data-add-item-card="${escapeHtml(card.id)}" class="w-full rounded-2xl border border-dashed border-[#E8DFD1] bg-[#FAF6F0] py-2.5 text-xs font-semibold text-[#5A5045] hover:bg-[#F4EFE6]">+ Add Item</button>
-
-              <div class="grid grid-cols-3 gap-2 rounded-2xl bg-[#FAF6F0] p-3 text-center tabular-nums">
-                <div><div class="text-[11px] text-[#766B5D]">Sem ★</div><div class="text-xs font-bold">${escapeHtml(formatPeso(semTotal))}</div></div>
-                <div><div class="text-[11px] text-[#766B5D]">Others</div><div class="text-xs font-bold">${escapeHtml(formatPeso(othersTotal))}</div></div>
-                <div><div class="text-[11px] text-[#766B5D]">Overall</div><div class="text-xs font-bold">${escapeHtml(formatPeso(cardTotal))}</div></div>
-              </div>
-            </div>
-          `;
-        }).join('');
-
-        return `
-          <div class="space-y-3">
-            <div class="text-xs font-bold uppercase tracking-wider text-[#766B5D] px-1">${escapeHtml(monthLabel)}</div>
-            ${cardsHtml}
-          </div>
-        `;
-      }).join('');
+            `;
+          }).join('')
+        : `<div class="rounded-2xl border border-dashed border-[#E8DFD1] p-6 text-center text-xs text-[#766B5D]">No billing cards yet.</div>`;
 
       const billingCardsSectionHtml = `
-        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
+        <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
             <div>
-              <h2 class="text-base font-bold text-[#2E2A26]">Bank Billing Cards</h2>
-              <p class="text-xs text-[#766B5D]">Grouped by month with per-person totals &amp; partial payments.</p>
+              <h2 class="text-base font-bold text-[#2E2A26]">Billings</h2>
+              <p class="text-xs text-[#766B5D]">Tap a bank card to expand items &amp; reports.</p>
             </div>
-            <button type="button" id="btn-add-billing-card" class="rounded-full bg-[#2E2A26] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#463E36]">+ Bank Card</button>
+            <button type="button" id="btn-add-billing-card" class="rounded-full bg-[#2E2A26] px-3.5 py-2 text-xs font-semibold text-white">+ Bank Card</button>
           </div>
-          <div class="space-y-5">${monthSectionsHtml || '<div class="rounded-2xl border border-dashed border-[#E8DFD1] p-6 text-center text-xs text-[#766B5D]">No billing cards yet.</div>'}</div>
+          <div class="space-y-2.5">${billingCardsHtml}</div>
         </section>
       `;
 
@@ -1291,52 +1528,39 @@
         <section class="rounded-3xl border border-[#E8DFD1] bg-[#FFFDF9] p-5 shadow-xs space-y-3">
           <div class="text-[11px] font-bold uppercase tracking-wider text-[#766B5D]">Backup &amp; Data Controls</div>
           <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            <button type="button" id="btn-export-json" class="rounded-2xl border border-[#E8DFD1] bg-[#F4EFE6] py-2.5 text-xs font-semibold hover:bg-[#E8DFD1]">Export JSON</button>
-            <button type="button" id="btn-import-json" class="rounded-2xl border border-[#E8DFD1] bg-[#F4EFE6] py-2.5 text-xs font-semibold hover:bg-[#E8DFD1]">Import JSON</button>
+            <button type="button" id="btn-export-json" class="rounded-2xl border border-[#E8DFD1] bg-[#F4EFE6] py-2.5 text-xs font-semibold">Export JSON</button>
+            <button type="button" id="btn-import-json" class="rounded-2xl border border-[#E8DFD1] bg-[#F4EFE6] py-2.5 text-xs font-semibold">Import JSON</button>
             ${isResetEmpty
-              ? `<button type="button" id="btn-restore-demo" class="rounded-2xl border border-[#B9D2BF] bg-[#EEF6F0] py-2.5 text-xs font-semibold text-[#264B31] hover:bg-[#DFF0E4]">Restore Demo</button>`
-              : `<button type="button" id="btn-reset-demo" class="rounded-2xl border border-[#F0D8D3] bg-[#FDF6F5] py-2.5 text-xs font-semibold text-[#B55D4C] hover:bg-[#FBE8E4]">Reset Demo</button>`
+              ? `<button type="button" id="btn-restore-demo" class="rounded-2xl border border-[#B9D2BF] bg-[#EEF6F0] py-2.5 text-xs font-semibold text-[#264B31]">Restore Demo</button>`
+              : `<button type="button" id="btn-reset-demo" class="rounded-2xl border border-[#F0D8D3] bg-[#FDF6F5] py-2.5 text-xs font-semibold text-[#B55D4C]">Reset Demo</button>`
             }
           </div>
         </section>
       `;
 
-      return [topCardHtml, accountsSectionHtml, semBillsSectionHtml, autoSortSectionHtml, billingCardsSectionHtml, backupSectionHtml].join('');
+      return [heroCardHtml, spendRangeHtml, cutoffBannerHtml, accountsSectionHtml, autoSortSectionHtml, billingCardsSectionHtml, backupSectionHtml].join('');
     }
 
     function renderApp() {
       const root = $('app');
       if (!root) return;
-
       try {
         const reminders = extractNoteReminders(
-          state.profile.notes,
+          state.profile.cashNotes,
           state.profile.dismissedReminders,
           state.profile.snoozedReminders
         );
-
         const navHtml = renderTopNav(reminders.length);
         const bodyHtml = state.activeTab === 'profile'
           ? renderProfileTab(reminders)
           : state.activeTab === 'reports'
             ? renderReportsTab()
             : renderBudgetTab();
-
         root.innerHTML = navHtml + bodyHtml;
         bindEvents();
       } catch (err) {
         console.error('Render error:', err);
-        root.innerHTML = `
-          <div class="rounded-3xl border border-[#E6BCB4] bg-[#FDF1EF] p-6 text-center space-y-3">
-            <div class="text-base font-bold text-[#7F2D20]">Display issue caught safely</div>
-            <p class="text-xs text-[#7F2D20]">${escapeHtml(err?.message || 'Unexpected error')}</p>
-            <button type="button" id="btn-recover-reset" class="rounded-full bg-[#7F2D20] px-4 py-2 text-xs font-semibold text-white">Reset to Clean State</button>
-          </div>
-        `;
-        $('btn-recover-reset')?.addEventListener('click', () => {
-          hardResetDemo();
-          renderApp();
-        });
+        root.innerHTML = `<div class="rounded-3xl border border-[#E6BCB4] bg-[#FDF1EF] p-6 text-center text-xs text-[#7F2D20]">Display issue caught safely.</div>`;
       }
     }
 
@@ -1352,13 +1576,7 @@
         });
       });
 
-      // Profile tab events
       if (state.activeTab === 'profile') {
-        const bankEl = $('profile-bank-details');
-        const notesEl = $('profile-notes');
-        if (bankEl) bankEl.value = state.profile.bankDetails;
-        if (notesEl) notesEl.value = state.profile.notes;
-
         document.querySelectorAll('[data-pick-avatar]').forEach(btn => {
           btn.addEventListener('click', () => {
             state.profile.avatarId = btn.getAttribute('data-pick-avatar') || 'cat_sage';
@@ -1368,20 +1586,88 @@
           });
         });
 
-        $('btn-copy-bank-details')?.addEventListener('click', () => {
-          const txt = ($('profile-bank-details')?.value || state.profile.bankDetails || '').trim();
-          if (!txt) { showToast('No bank details to copy yet.', 'error'); return; }
-          copyTextFallback(txt, 'Copied bank details.');
-        });
-
-        $('btn-save-profile')?.addEventListener('click', () => {
+        const syncIdentity = () => {
           state.profile.name = ($('profile-name')?.value || 'Sem').trim() || 'Sem';
           state.profile.age = ($('profile-age')?.value || '').trim();
-          state.profile.bankDetails = $('profile-bank-details')?.value ?? '';
-          state.profile.notes = $('profile-notes')?.value ?? '';
+          saveState();
+        };
+        $('profile-name')?.addEventListener('change', syncIdentity);
+        $('profile-age')?.addEventListener('change', syncIdentity);
+
+        $('btn-add-bank-note')?.addEventListener('click', () => openBankNoteModal(null));
+        document.querySelectorAll('[data-edit-bank-note]').forEach(btn => {
+          btn.addEventListener('click', () => openBankNoteModal(btn.getAttribute('data-edit-bank-note')));
+        });
+        document.querySelectorAll('[data-delete-bank-note]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-delete-bank-note');
+            state.profile.bankCardsNotes = state.profile.bankCardsNotes.filter(n => n.id !== id);
+            saveState();
+            renderApp();
+          });
+        });
+        document.querySelectorAll('[data-copy-bank-note]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-copy-bank-note');
+            const bn = state.profile.bankCardsNotes.find(n => n.id === id);
+            if (bn) copyTextFallback(`${bn.title}: ${bn.details}`, `Copied ${bn.title} details.`);
+          });
+        });
+        document.querySelectorAll('[data-move-bank-note]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const [id, dir] = (btn.getAttribute('data-move-bank-note') || '').split('::');
+            const arr = state.profile.bankCardsNotes;
+            const idx = arr.findIndex(n => n.id === id);
+            if (idx < 0) return;
+            const target = dir === 'up' ? idx - 1 : idx + 1;
+            if (target < 0 || target >= arr.length) return;
+            [arr[idx], arr[target]] = [arr[target], arr[idx]];
+            saveState();
+            renderApp();
+          });
+        });
+
+        document.querySelectorAll('[data-note-preset]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const type = btn.getAttribute('data-note-preset');
+            const ta = $('note-composer-text');
+            if (!ta) return;
+            if (type === 'withdrawal') {
+              ta.value = 'Withdrew 1000 cash for errands.';
+              $('note-cash-mode').value = 'cash_auto';
+            } else if (type === 'expense') {
+              ta.value = 'Paid 250 cash for food.';
+              $('note-cash-mode').value = 'cash_auto';
+            } else {
+              ta.value = 'Nic borrowed 100 for food and 200 for drinks.';
+            }
+          });
+        });
+
+        $('btn-add-cash-note')?.addEventListener('click', () => {
+          const text = ($('note-composer-text')?.value || '').trim();
+          if (!text) { showToast('Write a note first.', 'error'); return; }
+          const cashMode = $('note-cash-mode')?.value || 'cash_auto';
+          const cashSourceBank = $('note-cash-bank')?.value || '';
+          state.profile.cashNotes.unshift({
+            id: uid('cn'),
+            text,
+            date: todayISO(),
+            cashMode,
+            cashSourceBank
+          });
           saveState();
           renderApp();
-          showToast('Profile & notes saved.', 'success');
+          showToast('Note saved.', 'success');
+        });
+
+        document.querySelectorAll('[data-delete-cash-note]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-delete-cash-note');
+            state.profile.cashNotes = state.profile.cashNotes.filter(n => n.id !== id);
+            saveState();
+            renderApp();
+          });
         });
 
         document.querySelectorAll('[data-snooze-reminder]').forEach(btn => {
@@ -1390,144 +1676,148 @@
             state.profile.snoozedReminders[id] = Date.now() + 24 * 60 * 60 * 1000;
             saveState();
             renderApp();
-            showToast('Snoozed reminder for 24h.', 'neutral');
           });
         });
 
         document.querySelectorAll('[data-dismiss-reminder]').forEach(btn => {
           btn.addEventListener('click', () => {
             const id = btn.getAttribute('data-dismiss-reminder');
-            if (!state.profile.dismissedReminders.includes(id)) {
-              state.profile.dismissedReminders.push(id);
-            }
+            if (!state.profile.dismissedReminders.includes(id)) state.profile.dismissedReminders.push(id);
             saveState();
             renderApp();
-            showToast('Reminder dismissed.', 'neutral');
           });
         });
         return;
       }
 
-      // Reports tab events
       if (state.activeTab === 'reports') {
         $('report-person-select')?.addEventListener('change', e => { reportPerson = e.target.value; renderApp(); });
-        $('report-month-select')?.addEventListener('change', e => { reportMonth = e.target.value; renderApp(); });
         $('report-bank-select')?.addEventListener('change', e => { reportBank = e.target.value; renderApp(); });
+        $('report-cutoff-select')?.addEventListener('change', e => { reportCutoff = e.target.value; renderApp(); });
         $('btn-copy-person-report')?.addEventListener('click', () => {
-          const txt = $('report-output-textarea')?.value || '';
-          copyTextFallback(txt, `Copied ${reportPerson}'s billing report.`);
+          copyTextFallback($('report-output-textarea')?.value || '', `Copied ${reportPerson}'s report.`);
         });
         return;
       }
 
       // Budget tab events
-      document.querySelectorAll('[data-cutoff]').forEach(el => {
-        el.addEventListener('click', () => {
-          state.cutoffFilter = el.getAttribute('data-cutoff') || 'all';
-          saveState();
-          renderApp();
-        });
-      });
-
-      $('btn-toggle-breakdown')?.addEventListener('click', () => {
-        showFormulaBreakdown = !showFormulaBreakdown;
-        renderApp();
-      });
-
+      $('btn-toggle-breakdown')?.addEventListener('click', () => { showFormulaBreakdown = !showFormulaBreakdown; renderApp(); });
       $('btn-open-formula')?.addEventListener('click', openFormulaModal);
       $('btn-manage-people')?.addEventListener('click', openPeopleModal);
 
-      $('btn-add-account')?.addEventListener('click', () => openAccountModal(null));
-      document.querySelectorAll('[data-edit-account]').forEach(el => {
-        el.addEventListener('click', () => openAccountModal(el.getAttribute('data-edit-account')));
+      $('btn-toggle-my-share')?.addEventListener('click', () => {
+        state.spendRange.myShareOnly = !state.spendRange.myShareOnly;
+        saveState();
+        renderApp();
       });
-      document.querySelectorAll('[data-delete-account]').forEach(el => {
-        el.addEventListener('click', () => {
-          const id = el.getAttribute('data-delete-account');
-          const acc = state.accounts.find(a => a.id === id);
-          if (!acc) return;
-          state.accounts = state.accounts.filter(a => a.id !== id);
-          delete state.formula.signs[id];
+      $('btn-log-spend')?.addEventListener('click', openLogSpendModal);
+
+      document.querySelectorAll('[data-spend-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const k = btn.getAttribute('data-spend-preset');
+          state.spendRange.preset = k;
+          state.spendRange.to = todayISO();
+          if (k === '7d') state.spendRange.from = offsetISO(-7);
+          else if (k === '14d') state.spendRange.from = offsetISO(-14);
+          else if (k === '30d') state.spendRange.from = offsetISO(-30);
+          else if (k === '1-15' || k === '16-end') {
+            const r = monthCutoffRange(k);
+            state.spendRange.from = r.from;
+            state.spendRange.to = r.to;
+          }
           saveState();
-          showToast(`Deleted "${acc.name}" card.`, 'neutral');
           renderApp();
         });
       });
-      document.querySelectorAll('[data-tx-account]').forEach(el => {
-        el.addEventListener('click', () => {
-          const [id, mode] = (el.getAttribute('data-tx-account') || '').split('::');
+
+      $('spend-from-input')?.addEventListener('change', e => { state.spendRange.preset = 'custom'; state.spendRange.from = e.target.value || todayISO(); saveState(); renderApp(); });
+      $('spend-to-input')?.addEventListener('change', e => { state.spendRange.preset = 'custom'; state.spendRange.to = e.target.value || todayISO(); saveState(); renderApp(); });
+
+      document.querySelectorAll('[data-cutoff]').forEach(btn => {
+        btn.addEventListener('click', () => { state.cutoffFilter = btn.getAttribute('data-cutoff') || 'all'; saveState(); renderApp(); });
+      });
+
+      $('btn-add-account')?.addEventListener('click', () => openAccountModal(null));
+      document.querySelectorAll('[data-edit-account]').forEach(btn => btn.addEventListener('click', () => openAccountModal(btn.getAttribute('data-edit-account'))));
+      document.querySelectorAll('[data-delete-account]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-delete-account');
+          state.accounts = state.accounts.filter(a => a.id !== id);
+          delete state.formula.signs[id];
+          saveState();
+          renderApp();
+        });
+      });
+      document.querySelectorAll('[data-tx-account]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [id, mode] = (btn.getAttribute('data-tx-account') || '').split('::');
           openTxModal(id, mode);
         });
       });
-      document.querySelectorAll('[data-save-to-savings]').forEach(el => {
-        el.addEventListener('click', () => openTransferToSavingsModal(el.getAttribute('data-save-to-savings')));
-      });
+      document.querySelectorAll('[data-save-to-savings]').forEach(btn => btn.addEventListener('click', () => openTransferModal(btn.getAttribute('data-save-to-savings'))));
+      document.querySelectorAll('[data-withdraw-cash]').forEach(btn => btn.addEventListener('click', () => openWithdrawCashModal(btn.getAttribute('data-withdraw-cash'))));
 
       $('raw-bank-input')?.addEventListener('input', e => { state.rawBillingBank = e.target.value; saveState(); });
       $('raw-date-input')?.addEventListener('change', e => { state.rawBillingDate = e.target.value || todayISO(); saveState(); renderApp(); });
       $('raw-billing-textarea')?.addEventListener('input', e => { state.rawBillingDraft = e.target.value; saveState(); });
 
-      $('btn-load-raw-example')?.addEventListener('click', () => {
-        state.rawBillingDraft = 'sem-cardboard-200\nedsel-shoes-300\nsem-paper book-400\nnic-keyboard caps-500';
-        state.rawBillingBank = 'UnionBank';
-        state.rawBillingDate = '2027-01-12';
+      $('btn-reset-raw-board')?.addEventListener('click', () => {
+        state.rawBillingDraft = '';
         saveState();
         renderApp();
-        showToast('Loaded example raw billing lines.', 'success');
+        showToast('Raw billing board reset.', 'neutral');
       });
 
       $('btn-generate-raw-card')?.addEventListener('click', () => {
         const draft = $('raw-billing-textarea')?.value ?? state.rawBillingDraft;
         const bank = ($('raw-bank-input')?.value || state.rawBillingBank || 'Bank').trim();
         const date = $('raw-date-input')?.value || state.rawBillingDate || todayISO();
-        const { parsed, errors } = parseRawBilling(draft, date);
-        if (!parsed.length) {
-          showToast(errors[0] || 'Enter at least one valid name-item-price line.', 'error');
-          return;
-        }
-        const items = parsed.map(p => ({
-          id: uid('it'),
-          person: ensurePersonExists(p.person),
-          name: p.name,
-          amount: p.amount,
-          paidAmount: 0,
-          date
-        }));
+        const { parsed } = parseRawBilling(draft, date);
+        if (!parsed.length) { showToast('Enter valid name-item-price lines.', 'error'); return; }
         localStorage.removeItem(RESET_FLAG_KEY);
-        state.billingCards.unshift({ id: uid('card'), bank, date, items });
+        const cardId = uid('card');
+        state.billingCards.unshift({
+          id: cardId,
+          bank,
+          date,
+          items: parsed.map(p => ({ id: uid('it'), person: ensurePersonExists(p.person), name: p.name, amount: p.amount, paidAmount: 0, date }))
+        });
+        state.expandedCards[cardId] = true;
         saveState();
         renderApp();
-        showToast(`Created ${bank} card with ${items.length} item(s).`, 'success');
+        showToast(`Created ${bank} billing card.`, 'success');
       });
 
-      $('btn-add-billing-card')?.addEventListener('click', () => openBillingCardModal(null));
-      document.querySelectorAll('[data-edit-card]').forEach(el => {
-        el.addEventListener('click', () => openBillingCardModal(el.getAttribute('data-edit-card')));
-      });
-      document.querySelectorAll('[data-delete-card]').forEach(el => {
-        el.addEventListener('click', () => {
-          const cid = el.getAttribute('data-delete-card');
-          state.billingCards = state.billingCards.filter(c => c.id !== cid);
+      document.querySelectorAll('[data-toggle-card]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.getAttribute('data-toggle-card');
+          state.expandedCards[cid] = !state.expandedCards[cid];
           saveState();
-          showToast('Billing card deleted.', 'neutral');
           renderApp();
         });
       });
-      document.querySelectorAll('[data-add-item-card]').forEach(el => {
-        el.addEventListener('click', () => openAddItemModal(el.getAttribute('data-add-item-card')));
-      });
 
-      document.querySelectorAll('[data-report-person]').forEach(el => {
-        el.addEventListener('click', () => {
-          reportPerson = el.getAttribute('data-report-person') || 'Sem';
-          reportMonth = 'all';
+      $('btn-add-billing-card')?.addEventListener('click', () => openBillingCardModal(null));
+      document.querySelectorAll('[data-edit-card]').forEach(btn => btn.addEventListener('click', () => openBillingCardModal(btn.getAttribute('data-edit-card'))));
+      document.querySelectorAll('[data-delete-card]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.getAttribute('data-delete-card');
+          state.billingCards = state.billingCards.filter(c => c.id !== cid);
+          saveState();
+          renderApp();
+        });
+      });
+      document.querySelectorAll('[data-add-item-card]').forEach(btn => btn.addEventListener('click', () => openAddItemModal(btn.getAttribute('data-add-item-card'))));
+      document.querySelectorAll('[data-report-person]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          reportPerson = btn.getAttribute('data-report-person') || 'Sem';
           reportBank = 'all';
+          reportCutoff = 'all';
           state.activeTab = 'reports';
           saveState();
           renderApp();
         });
       });
-
       document.querySelectorAll('[data-toggle-item]').forEach(el => {
         el.addEventListener('change', () => {
           const [cid, iid] = (el.getAttribute('data-toggle-item') || '').split('::');
@@ -1538,46 +1828,10 @@
           renderApp();
         });
       });
-
-      document.querySelectorAll('[data-partial-item]').forEach(el => {
-        el.addEventListener('click', () => {
-          const [cid, iid] = (el.getAttribute('data-partial-item') || '').split('::');
+      document.querySelectorAll('[data-partial-item]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const [cid, iid] = (btn.getAttribute('data-partial-item') || '').split('::');
           openPartialPaymentModal(cid, iid);
-        });
-      });
-
-      document.querySelectorAll('[data-reset-item]').forEach(el => {
-        el.addEventListener('click', () => {
-          const [cid, iid] = (el.getAttribute('data-reset-item') || '').split('::');
-          const item = state.billingCards.find(c => c.id === cid)?.items.find(i => i.id === iid);
-          if (!item) return;
-          item.paidAmount = 0;
-          saveState();
-          renderApp();
-        });
-      });
-
-      document.querySelectorAll('[data-delete-item]').forEach(el => {
-        el.addEventListener('click', () => {
-          const [cid, iid] = (el.getAttribute('data-delete-item') || '').split('::');
-          const card = state.billingCards.find(c => c.id === cid);
-          if (!card) return;
-          card.items = card.items.filter(i => i.id !== iid);
-          saveState();
-          renderApp();
-        });
-      });
-
-      document.querySelectorAll('[data-mark-person-paid]').forEach(el => {
-        el.addEventListener('click', () => {
-          const [cid, personName] = (el.getAttribute('data-mark-person-paid') || '').split('::');
-          const card = state.billingCards.find(c => c.id === cid);
-          if (!card) return;
-          const personItems = card.items.filter(i => i.person === personName);
-          const allPaid = personItems.every(i => isItemFullyPaid(i));
-          personItems.forEach(i => { i.paidAmount = allPaid ? 0 : i.amount; });
-          saveState();
-          renderApp();
         });
       });
 
@@ -1591,87 +1845,36 @@
         URL.revokeObjectURL(url);
         showToast('Exported JSON backup.', 'success');
       });
-
       $('btn-import-json')?.addEventListener('click', openImportModal);
-
-      $('btn-reset-demo')?.addEventListener('click', () => {
-        hardResetDemo();
-        renderApp();
-        showToast('Cleared all demo data (stays cleared on reload).', 'neutral');
-      });
-
-      $('btn-restore-demo')?.addEventListener('click', () => {
-        restoreDemoData();
-        renderApp();
-        showToast('Restored demo data.', 'success');
-      });
+      $('btn-reset-demo')?.addEventListener('click', () => { hardResetDemo(); renderApp(); showToast('Cleared demo data (stays cleared on reload).', 'neutral'); });
+      $('btn-restore-demo')?.addEventListener('click', () => { restoreDemoData(); renderApp(); showToast('Restored demo data.', 'success'); });
     }
 
     // ---------------------------------------------------------
     // Modals
     // ---------------------------------------------------------
     function openFormulaModal() {
-      const presetsHtml = (state.formula.presets || []).map(pr => `
-        <button type="button" data-apply-preset="${escapeHtml(pr.id)}" class="rounded-full border border-[#E8DFD1] bg-white px-3 py-1 text-[11px] font-medium hover:bg-[#F4EFE6]">
-          ${escapeHtml(pr.label)}
-        </button>
-      `).join('');
-
       const rows = state.accounts.map(acc => {
         const sign = state.formula.signs[acc.id] || 'off';
         return `
           <div class="flex items-center justify-between gap-2 rounded-2xl border border-[#E8DFD1] bg-white px-3.5 py-2.5">
-            <div class="min-w-0">
-              <div class="text-sm font-semibold truncate">${escapeHtml(acc.name)}</div>
-              <div class="text-[11px] text-[#766B5D] tabular-nums">${escapeHtml(formatPeso(acc.balance))}</div>
-            </div>
-            <div class="flex items-center gap-1 shrink-0">
-              ${['+', '-', 'off'].map(s => `
-                <button type="button" data-formula-sign="${escapeHtml(acc.id)}::${s}" class="rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                  sign === s
-                    ? s === '+' ? 'bg-[#5D7A64] text-white' : s === '-' ? 'bg-[#B55D4C] text-white' : 'bg-[#2E2A26] text-white'
-                    : 'border border-[#E8DFD1] bg-[#FAF6F0] text-[#6D6255]'
-                }">${s === 'off' ? 'Off' : s}</button>
-              `).join('')}
+            <div><div class="text-sm font-semibold">${escapeHtml(acc.name)}</div><div class="text-[11px] text-[#766B5D] tabular-nums">${escapeHtml(formatPeso(acc.balance))}</div></div>
+            <div class="flex gap-1">
+              ${['+', '-', 'off'].map(s => `<button type="button" data-formula-sign="${escapeHtml(acc.id)}::${s}" class="rounded-xl px-3 py-1.5 text-xs font-bold ${sign === s ? 'bg-[#2E2A26] text-white' : 'bg-[#FAF6F0] text-[#6D6255]'}">${s === 'off' ? 'Off' : s}</button>`).join('')}
             </div>
           </div>
         `;
       }).join('');
-
       openModal(`
-        <div class="flex items-center justify-between mb-3">
-          <div>
-            <h3 class="text-lg font-bold">Customize Remaining Money Formula</h3>
-            <p class="text-xs text-[#766B5D]">Toggle + / − / Off for each bank card in your feed.</p>
-          </div>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
-        </div>
-        ${presetsHtml ? `<div class="flex flex-wrap gap-1.5 mb-3">${presetsHtml}</div>` : ''}
-        <div class="space-y-2 mb-4">
-          ${rows || '<div class="text-xs text-[#766B5D]">Add bank cards first.</div>'}
-          <label class="flex items-center justify-between rounded-2xl border border-[#E8DFD1] bg-[#FAF6F0] px-3.5 py-2.5 cursor-pointer">
-            <span class="text-xs font-semibold">Subtract Sem's Unpaid Bills</span>
-            <input id="formula-subtract-bills" type="checkbox" ${state.formula.subtractUnpaidSemBills ? 'checked' : ''} class="h-4 w-4 accent-[#5D7A64]" />
-          </label>
-        </div>
-        <div class="flex items-center justify-between gap-2">
-          <button type="button" id="formula-save-preset" class="rounded-2xl border border-[#E8DFD1] bg-white px-3.5 py-2 text-xs font-semibold hover:bg-[#F4EFE6]">Save as Preset</button>
-          <button type="button" id="formula-done" class="rounded-2xl bg-[#2E2A26] px-5 py-2 text-xs font-semibold text-white">Done</button>
-        </div>
+        <div class="flex items-center justify-between mb-3"><h3 class="text-lg font-bold">Formula Builder</h3><button type="button" id="modal-close">✕</button></div>
+        <div class="space-y-2 mb-4">${rows}</div>
+        <label class="flex items-center justify-between rounded-2xl border border-[#E8DFD1] bg-[#FAF6F0] px-3.5 py-2.5 mb-4 text-xs font-semibold">
+          <span>Subtract Sem's Unpaid Bills</span>
+          <input id="formula-subtract-bills" type="checkbox" ${state.formula.subtractUnpaidSemBills ? 'checked' : ''} class="h-4 w-4 accent-[#5D7A64]" />
+        </label>
+        <button type="button" id="formula-done" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Done</button>
       `);
-
       $('modal-close')?.addEventListener('click', closeModal);
-      document.querySelectorAll('[data-apply-preset]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const pr = (state.formula.presets || []).find(p => p.id === btn.getAttribute('data-apply-preset'));
-          if (!pr) return;
-          state.formula.signs = { ...state.formula.signs, ...(pr.signs || {}) };
-          state.formula.subtractUnpaidSemBills = Boolean(pr.subtractUnpaidSemBills);
-          saveState();
-          openFormulaModal();
-          renderApp();
-        });
-      });
       document.querySelectorAll('[data-formula-sign]').forEach(btn => {
         btn.addEventListener('click', () => {
           const [accId, s] = (btn.getAttribute('data-formula-sign') || '').split('::');
@@ -1681,66 +1884,33 @@
           renderApp();
         });
       });
-      $('formula-subtract-bills')?.addEventListener('change', e => {
-        state.formula.subtractUnpaidSemBills = e.target.checked;
-        saveState();
-        renderApp();
-      });
-      $('formula-save-preset')?.addEventListener('click', () => {
-        state.formula.presets = state.formula.presets || [];
-        state.formula.presets.push({ id: uid('preset'), label: getFormulaString(), signs: { ...state.formula.signs }, subtractUnpaidSemBills: state.formula.subtractUnpaidSemBills });
-        saveState();
-        showToast('Saved formula preset.', 'success');
-      });
+      $('formula-subtract-bills')?.addEventListener('change', e => { state.formula.subtractUnpaidSemBills = e.target.checked; saveState(); renderApp(); });
       $('formula-done')?.addEventListener('click', () => { closeModal(); renderApp(); });
     }
 
     function openAccountModal(accountId) {
       const existing = accountId ? state.accounts.find(a => a.id === accountId) : null;
       openModal(`
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold">${existing ? 'Edit Bank Card' : 'Add Bank / Account Card'}</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
-        </div>
+        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">${existing ? 'Edit Card' : 'Add Card'}</h3><button type="button" id="modal-close">✕</button></div>
         <div class="space-y-3">
-          <div>
-            <label class="block text-xs font-semibold mb-1">Card Name</label>
-            <input id="acc-name" type="text" value="${escapeHtml(existing?.name || '')}" placeholder="e.g. EastWest Bank, BDO Bank, Maya" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold mb-1">Role / Label</label>
-            <input id="acc-role" type="text" value="${escapeHtml(existing?.role || 'Bank / Wallet')}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold mb-1">Current Balance (₱)</label>
-            <input id="acc-balance" type="number" step="0.01" value="${existing ? existing.balance : 0}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-          </div>
-          <label class="flex items-center gap-2 text-xs text-[#5A5045]">
-            <input id="acc-deduct-savings" type="checkbox" ${existing?.deductSavingsOnTransfer ? 'checked' : ''} class="h-4 w-4 accent-[#5D7A64]" />
-            Deduct balance when using "Save" transfer from this card
-          </label>
-          <button type="button" id="acc-save" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Save Card</button>
+          <input id="acc-name" type="text" value="${escapeHtml(existing?.name || '')}" placeholder="Card name" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="acc-role" type="text" value="${escapeHtml(existing?.role || 'Bank / Wallet')}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="acc-balance" type="number" step="0.01" value="${existing ? existing.balance : 0}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <label class="flex items-center gap-2 text-xs"><input id="acc-is-cash" type="checkbox" ${existing?.isCash ? 'checked' : ''} class="h-4 w-4 accent-[#5D7A64]" /> Cash Wallet</label>
+          <button type="button" id="acc-save" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Save</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
       $('acc-save')?.addEventListener('click', () => {
         const name = ($('acc-name')?.value || '').trim();
-        if (!name) { showToast('Please enter a card name.', 'error'); return; }
+        if (!name) return;
         const role = ($('acc-role')?.value || 'Bank / Wallet').trim();
         const balance = Number($('acc-balance')?.value || 0);
-        const deduct = Boolean($('acc-deduct-savings')?.checked);
+        const isCash = Boolean($('acc-is-cash')?.checked);
         localStorage.removeItem(RESET_FLAG_KEY);
-        if (existing) {
-          existing.name = name; existing.role = role; existing.balance = Number.isFinite(balance) ? balance : 0; existing.deductSavingsOnTransfer = deduct; existing.updatedAt = new Date().toISOString();
-        } else {
-          const id = uid('acc');
-          state.accounts.push({ id, name, role, balance: Number.isFinite(balance) ? balance : 0, deductSavingsOnTransfer: deduct, updatedAt: new Date().toISOString(), history: [] });
-          state.formula.signs[id] = '+';
-        }
-        saveState();
-        closeModal();
-        renderApp();
-        showToast(existing ? 'Card updated.' : 'Card added.', 'success');
+        if (existing) { existing.name = name; existing.role = role; existing.balance = balance; existing.isCash = isCash; existing.updatedAt = new Date().toISOString(); }
+        else { const id = uid('acc'); state.accounts.push({ id, name, role, isCash, balance, updatedAt: new Date().toISOString() }); state.formula.signs[id] = '+'; }
+        saveState(); closeModal(); renderApp();
       });
     }
 
@@ -1748,109 +1918,171 @@
       const acc = state.accounts.find(a => a.id === accountId);
       if (!acc) return;
       openModal(`
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold">${mode === 'add' ? '+ Add to' : '− Minus from'} ${escapeHtml(acc.name)}</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
-        </div>
+        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">${mode === 'add' ? '+ Add to' : '− Minus from'} ${escapeHtml(acc.name)}</h3><button type="button" id="modal-close">✕</button></div>
         <div class="space-y-3">
-          <input id="tx-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-          <input id="tx-note" type="text" placeholder="Note (optional)" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
+          <input id="tx-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="tx-label" type="text" placeholder="Label (optional)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="tx-date" type="date" value="${todayISO()}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
           <button type="button" id="tx-confirm" class="w-full rounded-2xl ${mode === 'add' ? 'bg-[#5D7A64]' : 'bg-[#B55D4C]'} py-2.5 text-sm font-semibold text-white">Confirm</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
       $('tx-confirm')?.addEventListener('click', () => {
         const amt = Number($('tx-amount')?.value || 0);
-        if (!Number.isFinite(amt) || amt <= 0) { showToast('Enter a valid amount.', 'error'); return; }
+        if (!Number.isFinite(amt) || amt <= 0) return;
+        const dt = $('tx-date')?.value || todayISO();
+        const label = ($('tx-label')?.value || '').trim() || (mode === 'add' ? 'Deposit' : 'Expense');
         acc.balance = mode === 'add' ? acc.balance + amt : acc.balance - amt;
         acc.updatedAt = new Date().toISOString();
-        acc.history.unshift({ id: uid('tx'), type: mode, amount: amt, note: ($('tx-note')?.value || '').trim(), date: new Date().toISOString() });
-        saveState();
-        closeModal();
-        renderApp();
-        showToast('Balance updated.', 'success');
+        if (mode === 'minus') {
+          state.spendLogs.unshift({
+            id: uid('sp'), amount: amt, date: dt, person: 'Sem', label,
+            paymentType: acc.isCash ? 'cash' : 'bank', bankId: acc.id, bankName: acc.name,
+            cashSourceMode: acc.isCash ? 'cash_auto' : 'bank', cashFundedFromBank: ''
+          });
+        }
+        saveState(); closeModal(); renderApp();
       });
     }
 
-    function openTransferToSavingsModal(fromAccountId) {
-      const fromAcc = state.accounts.find(a => a.id === fromAccountId);
-      const targets = state.accounts.filter(a => a.id !== fromAccountId);
-      if (!fromAcc || !targets.length) { showToast('Add another card first to transfer savings.', 'error'); return; }
-      const optionsHtml = targets.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
+    function openWithdrawCashModal(fromBankId) {
+      const fromBank = state.accounts.find(a => a.id === fromBankId);
+      let cashAcc = state.accounts.find(a => a.isCash);
+      if (!fromBank) return;
       openModal(`
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold">Save from ${escapeHtml(fromAcc.name)}</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
-        </div>
+        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">Withdraw Cash from ${escapeHtml(fromBank.name)}</h3><button type="button" id="modal-close">✕</button></div>
         <div class="space-y-3">
-          <select id="sav-target" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm">${optionsHtml}</select>
-          <input id="sav-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-          <button type="button" id="sav-confirm" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Transfer Savings</button>
+          <input id="wd-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="wd-date" type="date" value="${todayISO()}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="wd-note" type="text" placeholder="Note (e.g. ATM withdrawal)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <button type="button" id="wd-confirm" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Move to Cash Wallet</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
-      $('sav-confirm')?.addEventListener('click', () => {
-        const toAcc = state.accounts.find(a => a.id === $('sav-target')?.value);
-        const amt = Number($('sav-amount')?.value || 0);
-        if (!toAcc || !Number.isFinite(amt) || amt <= 0) { showToast('Enter a valid transfer amount.', 'error'); return; }
-        fromAcc.balance -= amt; fromAcc.updatedAt = new Date().toISOString();
-        toAcc.balance += amt; toAcc.updatedAt = new Date().toISOString();
-        saveState();
-        closeModal();
-        renderApp();
-        showToast(`Transferred ${formatPeso(amt)} to ${toAcc.name}.`, 'success');
+      $('wd-confirm')?.addEventListener('click', () => {
+        const amt = Number($('wd-amount')?.value || 0);
+        if (!Number.isFinite(amt) || amt <= 0) return;
+        const dt = $('wd-date')?.value || todayISO();
+        if (!cashAcc) {
+          cashAcc = { id: uid('acc_cash'), name: 'Cash Wallet', role: 'Physical Cash', isCash: true, balance: 0, updatedAt: new Date().toISOString() };
+          state.accounts.push(cashAcc);
+          state.formula.signs[cashAcc.id] = '+';
+        }
+        fromBank.balance -= amt; fromBank.updatedAt = new Date().toISOString();
+        cashAcc.balance += amt; cashAcc.updatedAt = new Date().toISOString();
+        state.withdrawals.unshift({ id: uid('wd'), fromBankId: fromBank.id, fromBankName: fromBank.name, toCashId: cashAcc.id, amount: amt, date: dt, note: ($('wd-note')?.value || '').trim() });
+        saveState(); closeModal(); renderApp(); showToast(`Moved ${formatPeso(amt)} from ${fromBank.name} to Cash.`, 'success');
+      });
+    }
+
+    function openTransferModal(fromId) {
+      const fromAcc = state.accounts.find(a => a.id === fromId);
+      const targets = state.accounts.filter(a => a.id !== fromId);
+      if (!fromAcc || !targets.length) return;
+      openModal(`
+        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">Transfer from ${escapeHtml(fromAcc.name)}</h3><button type="button" id="modal-close">✕</button></div>
+        <div class="space-y-3">
+          <select id="tr-target" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">${targets.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('')}</select>
+          <input id="tr-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <button type="button" id="tr-confirm" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Transfer</button>
+        </div>
+      `);
+      $('modal-close')?.addEventListener('click', closeModal);
+      $('tr-confirm')?.addEventListener('click', () => {
+        const toAcc = state.accounts.find(a => a.id === $('tr-target')?.value);
+        const amt = Number($('tr-amount')?.value || 0);
+        if (!toAcc || !Number.isFinite(amt) || amt <= 0) return;
+        fromAcc.balance -= amt; toAcc.balance += amt;
+        saveState(); closeModal(); renderApp();
+      });
+    }
+
+    function openLogSpendModal() {
+      const bankOpts = state.accounts.filter(a => !a.isCash).map(a => `<option value="${escapeHtml(a.name)}">${escapeHtml(a.name)}</option>`).join('');
+      openModal(`
+        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">Log Spend</h3><button type="button" id="modal-close">✕</button></div>
+        <div class="space-y-3">
+          <input id="sp-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="sp-label" type="text" placeholder="What did you spend on?" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="sp-date" type="date" value="${todayISO()}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <select id="sp-type" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">
+            <option value="cash_auto">Cash (Auto-match bank withdrawal)</option>
+            <option value="cash_specific">Cash (From specific bank)</option>
+            <option value="cash_opening">Cash (Opening / Wallet)</option>
+            <option value="bank">Bank / E-Wallet</option>
+          </select>
+          <select id="sp-bank" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">${bankOpts || '<option value="BDO Bank">BDO Bank</option>'}</select>
+          <button type="button" id="sp-confirm" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Save Spend</button>
+        </div>
+      `);
+      $('modal-close')?.addEventListener('click', closeModal);
+      $('sp-confirm')?.addEventListener('click', () => {
+        const amt = Number($('sp-amount')?.value || 0);
+        if (!Number.isFinite(amt) || amt <= 0) return;
+        const mode = $('sp-type')?.value || 'bank';
+        const bankName = $('sp-bank')?.value || 'Bank';
+        state.spendLogs.unshift({
+          id: uid('sp'),
+          amount: amt,
+          date: $('sp-date')?.value || todayISO(),
+          person: 'Sem',
+          label: ($('sp-label')?.value || 'Expense').trim(),
+          paymentType: mode === 'bank' ? 'bank' : 'cash',
+          bankId: '',
+          bankName,
+          cashSourceMode: mode,
+          cashFundedFromBank: mode === 'cash_specific' ? bankName : ''
+        });
+        saveState(); closeModal(); renderApp();
       });
     }
 
     function openPeopleModal() {
-      const listHtml = state.people.map(p => `
-        <div class="flex items-center justify-between rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm">
-          <span class="font-medium">${escapeHtml(p)}${p.toLowerCase() === 'sem' ? ' ★ (Locked)' : ''}</span>
-          ${p.toLowerCase() !== 'sem' ? `<button type="button" data-remove-person="${escapeHtml(p)}" class="text-xs text-[#B55D4C] hover:underline">Remove</button>` : ''}
-        </div>
-      `).join('');
       openModal(`
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold">Manage People</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
-        </div>
-        <div class="space-y-2 mb-4">${listHtml}</div>
+        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">People</h3><button type="button" id="modal-close">✕</button></div>
+        <div class="space-y-2 mb-3">${state.people.map(p => `<div class="rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">${escapeHtml(p)}</div>`).join('')}</div>
         <div class="flex gap-2">
-          <input id="new-person-input" type="text" placeholder="Add a friend's name..." class="flex-1 rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-          <button type="button" id="add-person-btn" class="rounded-xl bg-[#2E2A26] px-4 py-2 text-sm font-semibold text-white">Add</button>
+          <input id="new-person" type="text" placeholder="Name" class="flex-1 rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <button type="button" id="add-person" class="rounded-xl bg-[#2E2A26] px-4 py-2 text-sm font-semibold text-white">Add</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
-      $('add-person-btn')?.addEventListener('click', () => {
-        const val = ($('new-person-input')?.value || '').trim();
-        if (!val) return;
-        ensurePersonExists(val);
-        saveState();
-        openPeopleModal();
-        renderApp();
+      $('add-person')?.addEventListener('click', () => {
+        const v = ($('new-person')?.value || '').trim();
+        if (!v) return;
+        ensurePersonExists(v); saveState(); openPeopleModal(); renderApp();
       });
-      document.querySelectorAll('[data-remove-person]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const p = btn.getAttribute('data-remove-person');
-          state.people = state.people.filter(x => x !== p);
-          saveState();
-          openPeopleModal();
-          renderApp();
-        });
+    }
+
+    function openBankNoteModal(noteId) {
+      const existing = noteId ? state.profile.bankCardsNotes.find(n => n.id === noteId) : null;
+      openModal(`
+        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">${existing ? 'Edit Bank Note' : 'Add Bank Note'}</h3><button type="button" id="modal-close">✕</button></div>
+        <div class="space-y-3">
+          <input id="bn-title" type="text" value="${escapeHtml(existing?.title || '')}" placeholder="Bank name (e.g. BDO)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <textarea id="bn-details" rows="3" placeholder="Account number / holder" class="w-full rounded-xl border border-[#E8DFD1] p-3 text-xs">${escapeHtml(existing?.details || '')}</textarea>
+          <button type="button" id="bn-save" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Save</button>
+        </div>
+      `);
+      $('modal-close')?.addEventListener('click', closeModal);
+      $('bn-save')?.addEventListener('click', () => {
+        const title = ($('bn-title')?.value || '').trim();
+        const details = ($('bn-details')?.value || '').trim();
+        if (!title) return;
+        if (existing) { existing.title = title; existing.details = details; }
+        else state.profile.bankCardsNotes.push({ id: uid('bn'), title, details });
+        saveState(); closeModal(); renderApp();
       });
     }
 
     function openBillingCardModal(cardId) {
       const existing = cardId ? state.billingCards.find(c => c.id === cardId) : null;
       openModal(`
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold">${existing ? 'Edit Billing Card' : 'New Bank Billing Card'}</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
-        </div>
+        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">${existing ? 'Edit Billing Card' : 'New Billing Card'}</h3><button type="button" id="modal-close">✕</button></div>
         <div class="space-y-3">
-          <input id="bc-bank" type="text" value="${escapeHtml(existing?.bank || 'BDO')}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-          <input id="bc-date" type="date" value="${escapeHtml(existing?.date || todayISO())}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-          <button type="button" id="bc-save" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Save Card</button>
+          <input id="bc-bank" type="text" value="${escapeHtml(existing?.bank || 'BDO')}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="bc-date" type="date" value="${escapeHtml(existing?.date || todayISO())}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <button type="button" id="bc-save" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Save</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
@@ -1859,30 +2091,21 @@
         const date = $('bc-date')?.value || todayISO();
         localStorage.removeItem(RESET_FLAG_KEY);
         if (existing) { existing.bank = bank; existing.date = date; }
-        else { state.billingCards.unshift({ id: uid('card'), bank, date, items: [] }); }
-        saveState();
-        closeModal();
-        renderApp();
+        else { const id = uid('card'); state.billingCards.unshift({ id, bank, date, items: [] }); state.expandedCards[id] = true; }
+        saveState(); closeModal(); renderApp();
       });
     }
 
     function openAddItemModal(cardId) {
       const card = state.billingCards.find(c => c.id === cardId);
       if (!card) return;
-      const options = state.people.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
       openModal(`
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold">Add Item to ${escapeHtml(card.bank)}</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
-        </div>
+        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">Add Item</h3><button type="button" id="modal-close">✕</button></div>
         <div class="space-y-3">
-          <select id="it-person" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm">${options}</select>
-          <input id="it-name" type="text" placeholder="Item name (e.g. Dog food)" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-          <div class="grid grid-cols-2 gap-2.5">
-            <input id="it-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-            <input id="it-date" type="date" value="${escapeHtml(card.date)}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-          </div>
-          <button type="button" id="it-save" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Add Item</button>
+          <select id="it-person" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm">${state.people.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('')}</select>
+          <input id="it-name" type="text" placeholder="Item name" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <input id="it-amount" type="number" step="0.01" min="0.01" placeholder="Amount (₱)" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm" />
+          <button type="button" id="it-save" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Add</button>
         </div>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
@@ -1890,12 +2113,9 @@
         const person = $('it-person')?.value || 'Sem';
         const name = ($('it-name')?.value || '').trim();
         const amount = Number($('it-amount')?.value || 0);
-        const date = $('it-date')?.value || card.date;
-        if (!name || !Number.isFinite(amount) || amount <= 0) { showToast('Enter item name and valid amount.', 'error'); return; }
-        card.items.push({ id: uid('it'), person, name, amount, paidAmount: 0, date });
-        saveState();
-        closeModal();
-        renderApp();
+        if (!name || !Number.isFinite(amount) || amount <= 0) return;
+        card.items.push({ id: uid('it'), person, name, amount, paidAmount: 0, date: card.date });
+        saveState(); closeModal(); renderApp();
       });
     }
 
@@ -1905,49 +2125,33 @@
       if (!item) return;
       const rem = getItemRemaining(item);
       openModal(`
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold">Partial / Advance Payment</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
-        </div>
-        <p class="text-xs text-[#766B5D] mb-3">${escapeHtml(item.person)} — ${escapeHtml(item.name)} • Remaining: <strong>${escapeHtml(formatPeso(rem))}</strong></p>
-        <div class="space-y-3">
-          <input id="partial-amt" type="number" step="0.01" min="0.01" max="${rem}" value="${rem.toFixed(2)}" class="w-full rounded-xl border border-[#E8DFD1] bg-white px-3 py-2 text-sm" />
-          <button type="button" id="partial-confirm" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Record Payment</button>
-        </div>
+        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">Partial Payment</h3><button type="button" id="modal-close">✕</button></div>
+        <p class="text-xs text-[#766B5D] mb-3">Remaining: <strong>${escapeHtml(formatPeso(rem))}</strong></p>
+        <input id="partial-amt" type="number" step="0.01" min="0.01" max="${rem}" value="${rem.toFixed(2)}" class="w-full rounded-xl border border-[#E8DFD1] px-3 py-2 text-sm mb-3" />
+        <button type="button" id="partial-confirm" class="w-full rounded-2xl bg-[#5D7A64] py-2.5 text-sm font-semibold text-white">Record</button>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
       $('partial-confirm')?.addEventListener('click', () => {
         const addPaid = Number($('partial-amt')?.value || 0);
-        if (!Number.isFinite(addPaid) || addPaid <= 0) { showToast('Enter a valid payment amount.', 'error'); return; }
+        if (!Number.isFinite(addPaid) || addPaid <= 0) return;
         item.paidAmount = Math.min(item.amount, getItemPaidAmount(item) + addPaid);
-        saveState();
-        closeModal();
-        renderApp();
-        showToast('Recorded advance payment.', 'success');
+        saveState(); closeModal(); renderApp();
       });
     }
 
     function openImportModal() {
       openModal(`
-        <div class="flex items-center justify-between mb-4">
-          <h3 class="text-lg font-bold">Import JSON Backup</h3>
-          <button type="button" id="modal-close" class="rounded-full p-1.5 text-[#766B5D] hover:bg-[#F4EFE6]">✕</button>
-        </div>
-        <textarea id="import-json-area" rows="7" placeholder="Paste exported JSON here..." class="w-full rounded-xl border border-[#E8DFD1] bg-white p-3 text-xs mb-3"></textarea>
-        <button type="button" id="import-confirm" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Restore Data</button>
+        <div class="flex items-center justify-between mb-4"><h3 class="text-lg font-bold">Import JSON</h3><button type="button" id="modal-close">✕</button></div>
+        <textarea id="import-json-area" rows="6" class="w-full rounded-xl border border-[#E8DFD1] p-3 text-xs mb-3"></textarea>
+        <button type="button" id="import-confirm" class="w-full rounded-2xl bg-[#2E2A26] py-2.5 text-sm font-semibold text-white">Restore</button>
       `);
       $('modal-close')?.addEventListener('click', closeModal);
       $('import-confirm')?.addEventListener('click', () => {
         try {
           state = normalizeState(JSON.parse($('import-json-area')?.value || ''));
           localStorage.removeItem(RESET_FLAG_KEY);
-          saveState();
-          closeModal();
-          renderApp();
-          showToast('Restored backup successfully.', 'success');
-        } catch {
-          showToast('Invalid JSON backup.', 'error');
-        }
+          saveState(); closeModal(); renderApp(); showToast('Restored backup.', 'success');
+        } catch { showToast('Invalid JSON.', 'error'); }
       });
     }
 
