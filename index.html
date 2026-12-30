@@ -1,0 +1,2064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#FAF6F0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Sem's Budget" />
+  <title>Sem's Budget</title>
+
+  <!-- Google Font: Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif']
+          },
+          colors: {
+            linen: '#FAF6F0',
+            card: '#FFFFFF',
+            creamCard: '#FDFBF7',
+            beige: '#F5EFE6',
+            sand: '#E8DFD1',
+            sandDark: '#D5C7B6',
+            espresso: '#2F2A24',
+            muted: '#8C7F73',
+            sage: '#5B7F67',
+            sageSoft: '#EAF2EC',
+            terra: '#C86D58',
+            terraSoft: '#FAF0EC',
+            amber: '#C6923A',
+            amberSoft: '#FCF4E7',
+            olive: '#8A7960',
+            oliveSoft: '#F3EFE7'
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    :root {
+      --bg-linen: #FAF6F0;
+      --bg-card: #FFFFFF;
+      --bg-beige: #F5EFE6;
+      --border-sand: #E8DFD1;
+      --text-espresso: #2F2A24;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-linen);
+      color: var(--text-espresso);
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+
+    .card-shadow {
+      box-shadow: 0 10px 28px -12px rgba(47, 42, 36, 0.12), 0 2px 6px -1px rgba(47, 42, 36, 0.05);
+    }
+
+    .receipt-dashed {
+      border-top: 1.5px dashed #E8DFD1;
+    }
+
+    .tap-scale {
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .tap-scale:active {
+      transform: scale(0.97);
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Bottom Sheet Modal Animation */
+    .sheet-backdrop {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .sheet-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .sheet-panel {
+      transform: translateY(100%);
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .sheet-backdrop.open .sheet-panel {
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body class="bg-linen text-espresso min-h-screen pb-24">
+  <!-- Global Error Boundary Banner (Hidden unless an uncaught error occurs) -->
+  <div id="globalErrorBanner" class="hidden fixed top-3 left-1/2 -translate-x-1/2 z-[100] w-[92%] max-w-[440px] rounded-[16px] bg-terraSoft border border-terra p-3 card-shadow text-espresso">
+    <div class="flex items-start justify-between gap-2">
+      <div class="text-[0.78rem] font-bold">
+        <div class="font-extrabold text-terra">Display Guard Triggered</div>
+        <div id="globalErrorMessage" class="mt-0.5 text-[0.72rem] text-espresso break-words"></div>
+      </div>
+      <button type="button" onclick="hideEl('globalErrorBanner')" class="px-2 py-0.5 rounded-lg bg-card border border-sand text-[0.7rem] font-extrabold">Dismiss</button>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toastBanner" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[90] opacity-0 pointer-events-none transition-all duration-200 translate-y-2 px-4 py-2.5 rounded-full bg-espresso text-white text-[0.78rem] font-extrabold card-shadow max-w-[90vw] text-center">
+    Saved!
+  </div>
+
+  <!-- Main Centered Mobile-First Container -->
+  <div class="w-full max-w-[480px] mx-auto px-4 pt-5 flex flex-col gap-4">
+    <!-- App Header with Custom Cartoon Money SVG Icon -->
+    <header class="flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <!-- Aesthetic Cartoon Money SVG -->
+        <div class="w-12 h-12 rounded-[16px] bg-sageSoft border-[1.5px] border-sage/30 flex items-center justify-center shrink-0 card-shadow" aria-hidden="true">
+          <svg width="32" height="32" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="10" width="32" height="20" rx="6" fill="#7CA88A" stroke="#2F2A24" stroke-width="2.2"/>
+            <rect x="8" y="14" width="24" height="12" rx="3.5" fill="#EAF2EC" stroke="#2F2A24" stroke-width="1.5"/>
+            <circle cx="20" cy="20" r="4.2" fill="#E6B85C" stroke="#2F2A24" stroke-width="1.6"/>
+            <circle cx="11.5" cy="20" r="1.4" fill="#2F2A24"/>
+            <circle cx="28.5" cy="20" r="1.4" fill="#2F2A24"/>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-[1.28rem] font-extrabold tracking-tight text-espresso leading-tight truncate">Sem's Budget</h1>
+          <p class="text-[0.74rem] font-semibold text-muted truncate">Cream & Beige Tracker • PHP (₱)</p>
+        </div>
+      </div>
+
+      <!-- Month Filter Select -->
+      <div class="shrink-0">
+        <label for="monthFilterSelect" class="sr-only">Filter Month</label>
+        <select id="monthFilterSelect" onchange="onMonthFilterChange(this.value)" class="h-10 px-3 rounded-[13px] bg-card border-[1.5px] border-sand text-[0.76rem] font-extrabold text-espresso focus:outline-none focus:border-sage">
+          <option value="all">All Months</option>
+        </select>
+      </div>
+    </header>
+
+    <!-- ================================================================== -->
+    <!-- 1. TOP HERO CARD: MY REMAINING MONEY                               -->
+    <!-- ================================================================== -->
+    <section aria-label="Remaining Money">
+      <article class="rounded-[26px] bg-card border-[1.5px] border-sand card-shadow p-5">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <span class="text-[0.72rem] font-extrabold uppercase tracking-wider text-muted">My Remaining Money</span>
+          <span id="heroPeriodBadge" class="px-2.5 py-0.5 rounded-full text-[0.68rem] font-extrabold bg-beige border border-sand text-espresso">
+            All Month
+          </span>
+        </div>
+
+        <div id="heroRemainingValue" class="text-[2.2rem] font-extrabold tabular-nums text-espresso leading-tight tracking-tight">
+          ₱0.00
+        </div>
+        <p id="heroSubtitle" class="text-[0.75rem] font-semibold text-muted mt-1 mb-3.5">
+          EastWest Spendable + BDO VA Salary − Sem's Unpaid Bills
+        </p>
+
+        <!-- Cut-off Filter Pills -->
+        <div class="w-full bg-linen p-1 rounded-[14px] border border-sand grid grid-cols-3 gap-1 mb-3">
+          <button type="button" id="cutoffBtnFirst" onclick="setCutoffFilter('1-15')" class="min-h-[34px] rounded-[10px] text-[0.7rem] font-extrabold transition px-1">
+            1–15 Cut-off
+          </button>
+          <button type="button" id="cutoffBtnSecond" onclick="setCutoffFilter('16-end')" class="min-h-[34px] rounded-[10px] text-[0.7rem] font-extrabold transition px-1">
+            16–End Cut-off
+          </button>
+          <button type="button" id="cutoffBtnAll" onclick="setCutoffFilter('all')" class="min-h-[34px] rounded-[10px] text-[0.7rem] font-extrabold transition px-1">
+            All Month
+          </button>
+        </div>
+
+        <!-- Collapsible Math Breakdown -->
+        <button type="button" onclick="toggleHeroBreakdown()" class="w-full flex items-center justify-between px-3 py-2 rounded-[12px] bg-linen border border-sand text-[0.72rem] font-bold text-espresso tap-scale">
+          <span>Tap for math breakdown</span>
+          <span id="heroBreakdownChevron">▾</span>
+        </button>
+        <div id="heroBreakdownPanel" class="hidden mt-2.5 rounded-[14px] bg-creamCard border border-sand p-3 text-[0.74rem] flex flex-col gap-1.5">
+          <div class="flex justify-between">
+            <span class="text-muted font-semibold">EastWest Spendable</span>
+            <span id="breakdownEastwest" class="font-extrabold tabular-nums text-espresso">₱0.00</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-muted font-semibold">BDO VA Job Salary</span>
+            <span id="breakdownBdo" class="font-extrabold tabular-nums text-espresso">₱0.00</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-muted font-semibold">Sem's Unpaid Bills (Filtered)</span>
+            <span id="breakdownSemBills" class="font-extrabold tabular-nums text-terra">−₱0.00</span>
+          </div>
+          <div class="pt-1.5 receipt-dashed flex justify-between font-extrabold">
+            <span>Remaining</span>
+            <span id="breakdownTotal" class="tabular-nums text-sage">₱0.00</span>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- 2. BANK & SAVINGS ACCOUNTS                                         -->
+    <!-- ================================================================== -->
+    <section class="flex flex-col gap-3" aria-label="Accounts">
+      <div class="flex items-center justify-between px-1">
+        <span class="text-[0.73rem] font-extrabold uppercase tracking-wider text-muted">Banks & Savings</span>
+        <span class="text-[0.7rem] font-bold text-muted">Saved locally</span>
+      </div>
+
+      <!-- EastWest Bank Card -->
+      <article class="rounded-[22px] bg-card border-[1.5px] border-sand card-shadow p-4 flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-[0.98rem] font-extrabold text-espresso">EastWest Bank</h2>
+            <p class="text-[0.71rem] font-semibold text-muted">Payroll / Salary • Spendable</p>
+          </div>
+          <div class="text-right">
+            <div id="eastwestBalanceDisplay" class="text-[1.25rem] font-extrabold tabular-nums text-espresso">₱0.00</div>
+            <div id="eastwestSavingsDeductedDisplay" class="text-[0.67rem] font-bold text-olive">Savings deducted: ₱0.00</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" onclick="openAccountModal('eastwest', 'add')" class="min-h-[40px] rounded-[12px] bg-sageSoft border border-sage/30 text-sage font-extrabold text-[0.78rem] tap-scale">+ Add</button>
+          <button type="button" onclick="openAccountModal('eastwest', 'minus')" class="min-h-[40px] rounded-[12px] bg-terraSoft border border-terra/30 text-terra font-extrabold text-[0.78rem] tap-scale">− Minus</button>
+          <button type="button" onclick="openAccountModal('eastwest', 'savings')" class="min-h-[40px] rounded-[12px] bg-amberSoft border border-amber/35 text-amber font-extrabold text-[0.76rem] tap-scale">− To Savings</button>
+        </div>
+
+        <div class="pt-2 receipt-dashed flex items-center justify-between text-[0.71rem] font-semibold text-muted">
+          <span id="eastwestUpdatedDisplay">Last updated: Not yet</span>
+          <button type="button" onclick="openAccountModal('eastwest', 'set')" class="font-bold text-espresso underline decoration-sandDark">Set exact</button>
+        </div>
+      </article>
+
+      <!-- BDO Bank Card (VA Job Salary) -->
+      <article class="rounded-[22px] bg-card border-[1.5px] border-sand card-shadow p-4 flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-[0.98rem] font-extrabold text-espresso">BDO Bank</h2>
+            <p class="text-[0.71rem] font-semibold text-muted">VA Job Salary • Spendable</p>
+          </div>
+          <div id="bdoBalanceDisplay" class="text-[1.25rem] font-extrabold tabular-nums text-espresso">₱0.00</div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="openAccountModal('bdo', 'add')" class="min-h-[40px] rounded-[12px] bg-sageSoft border border-sage/30 text-sage font-extrabold text-[0.78rem] tap-scale">+ Add</button>
+          <button type="button" onclick="openAccountModal('bdo', 'minus')" class="min-h-[40px] rounded-[12px] bg-terraSoft border border-terra/30 text-terra font-extrabold text-[0.78rem] tap-scale">− Minus</button>
+        </div>
+
+        <div class="pt-2 receipt-dashed flex items-center justify-between text-[0.71rem] font-semibold text-muted">
+          <span id="bdoUpdatedDisplay">Last updated: Not yet</span>
+          <button type="button" onclick="openAccountModal('bdo', 'set')" class="font-bold text-espresso underline decoration-sandDark">Set exact</button>
+        </div>
+      </article>
+
+      <!-- My Savings (Maya) Card -->
+      <article class="rounded-[22px] bg-card border-[1.5px] border-sand card-shadow p-4 flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-[0.98rem] font-extrabold text-espresso">My Savings (Maya)</h2>
+            <p class="text-[0.71rem] font-semibold text-muted">Personal Savings Goal</p>
+          </div>
+          <div id="mayaBalanceDisplay" class="text-[1.25rem] font-extrabold tabular-nums text-sage">₱0.00</div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="openAccountModal('maya', 'add')" class="min-h-[40px] rounded-[12px] bg-sageSoft border border-sage/30 text-sage font-extrabold text-[0.78rem] tap-scale">+ Add</button>
+          <button type="button" onclick="openAccountModal('maya', 'minus')" class="min-h-[40px] rounded-[12px] bg-terraSoft border border-terra/30 text-terra font-extrabold text-[0.78rem] tap-scale">− Minus</button>
+        </div>
+
+        <div id="mayaHistoryList" class="flex flex-col gap-1"></div>
+
+        <div class="pt-2 receipt-dashed flex items-center justify-between text-[0.71rem] font-semibold text-muted">
+          <span id="mayaUpdatedDisplay">Last updated: Not yet</span>
+          <button type="button" onclick="openAccountModal('maya', 'set')" class="font-bold text-espresso underline decoration-sandDark">Set exact</button>
+        </div>
+      </article>
+
+      <!-- My Money (Maribank) Card -->
+      <article class="rounded-[22px] bg-card border-[1.5px] border-sand card-shadow p-4 flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-[0.98rem] font-extrabold text-espresso">My Money (Maribank)</h2>
+            <p class="text-[0.71rem] font-semibold text-muted">Stored Stash Money</p>
+          </div>
+          <div id="maribankBalanceDisplay" class="text-[1.25rem] font-extrabold tabular-nums text-espresso">₱0.00</div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="openAccountModal('maribank', 'add')" class="min-h-[40px] rounded-[12px] bg-sageSoft border border-sage/30 text-sage font-extrabold text-[0.78rem] tap-scale">+ Add</button>
+          <button type="button" onclick="openAccountModal('maribank', 'minus')" class="min-h-[40px] rounded-[12px] bg-terraSoft border border-terra/30 text-terra font-extrabold text-[0.78rem] tap-scale">− Minus</button>
+        </div>
+
+        <div id="maribankHistoryList" class="flex flex-col gap-1"></div>
+
+        <div class="pt-2 receipt-dashed flex items-center justify-between text-[0.71rem] font-semibold text-muted">
+          <span id="maribankUpdatedDisplay">Last updated: Not yet</span>
+          <button type="button" onclick="openAccountModal('maribank', 'set')" class="font-bold text-espresso underline decoration-sandDark">Set exact</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- 3. AUTO-SORT RAW BILLING BOARD                                     -->
+    <!-- ================================================================== -->
+    <section class="flex flex-col gap-3 mt-1" aria-label="Auto-Sort Raw Billing Board">
+      <div class="flex items-center justify-between px-1">
+        <span class="text-[0.73rem] font-extrabold uppercase tracking-wider text-muted">Smart Billing Automation</span>
+        <span class="text-[0.7rem] font-extrabold text-amber">★ Auto-groups & sorts</span>
+      </div>
+
+      <article class="rounded-[24px] bg-creamCard border-[1.5px] border-sand card-shadow p-4 flex flex-col gap-3.5">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <h2 class="text-[0.99rem] font-extrabold text-espresso leading-tight">Auto-Sort Raw Billing Board</h2>
+            <p class="text-[0.72rem] font-semibold text-muted">Paste lines like <code class="bg-beige px-1 rounded">sem-cardboard-200</code></p>
+          </div>
+          <button type="button" id="smartBoardCollapseBtn" onclick="toggleSmartBoardBody()" class="px-2.5 py-1 rounded-full bg-beige border border-sand text-[0.69rem] font-extrabold text-espresso shrink-0 tap-scale">
+            Hide
+          </button>
+        </div>
+
+        <div id="smartBoardBody" class="flex flex-col gap-3">
+          <!-- Bank / Biller Picker -->
+          <div>
+            <label for="smartBankInput" class="block text-[0.72rem] font-extrabold text-muted mb-1.5">1. Bank / Card / Biller</label>
+            <div class="flex flex-wrap gap-1.5 mb-2">
+              <button type="button" onclick="pickSmartBank('BDO')" class="px-2.5 py-1 rounded-full text-[0.71rem] font-extrabold bg-beige border border-sand text-espresso">BDO</button>
+              <button type="button" onclick="pickSmartBank('Maya')" class="px-2.5 py-1 rounded-full text-[0.71rem] font-extrabold bg-beige border border-sand text-espresso">Maya</button>
+              <button type="button" onclick="pickSmartBank('UnionBank')" class="px-2.5 py-1 rounded-full text-[0.71rem] font-extrabold bg-beige border border-sand text-espresso">UnionBank</button>
+              <button type="button" onclick="pickSmartBank('EastWest')" class="px-2.5 py-1 rounded-full text-[0.71rem] font-extrabold bg-beige border border-sand text-espresso">EastWest</button>
+              <button type="button" onclick="pickSmartBank('GCash')" class="px-2.5 py-1 rounded-full text-[0.71rem] font-extrabold bg-beige border border-sand text-espresso">GCash</button>
+            </div>
+            <input id="smartBankInput" type="text" maxlength="32" value="BDO" oninput="updateSmartBoardPreview()" class="w-full min-h-[42px] px-3.5 rounded-[12px] bg-card border-[1.5px] border-sand font-extrabold text-espresso focus:outline-none focus:border-sage" />
+          </div>
+
+          <!-- Specific Date & Cut-off -->
+          <div>
+            <label class="block text-[0.72rem] font-extrabold text-muted mb-1.5">2. Specific Billing Date & Cut-off</label>
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <div class="sm:col-span-6">
+                <input id="smartDateInput" type="date" onchange="onSmartDateChange()" class="w-full min-h-[42px] px-3 rounded-[12px] bg-card border-[1.5px] border-sand font-bold text-espresso focus:outline-none focus:border-sage" />
+              </div>
+              <div class="sm:col-span-6 grid grid-cols-2 gap-1 bg-linen p-1 rounded-[12px] border border-sand">
+                <button type="button" id="smartCutoffFirstBtn" onclick="setSmartCutoff('1-15', true)" class="min-h-[32px] rounded-[9px] text-[0.69rem] font-extrabold transition px-1.5">1–15 Cut-off</button>
+                <button type="button" id="smartCutoffSecondBtn" onclick="setSmartCutoff('16-end', true)" class="min-h-[32px] rounded-[9px] text-[0.69rem] font-extrabold transition px-1.5">16–End Cut-off</button>
+              </div>
+            </div>
+            <div id="smartDateCutoffBadgePreview" class="mt-1.5 flex items-center gap-1.5 flex-wrap text-[0.7rem] font-bold text-muted"></div>
+          </div>
+
+          <!-- Raw Billing Textarea -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5 gap-2">
+              <label for="smartRawTextarea" class="text-[0.72rem] font-extrabold text-muted">3. Paste Raw Billing Lines</label>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="loadSmartBoardExample()" class="px-2.5 py-0.5 rounded-full bg-amberSoft border border-amber/30 text-[0.69rem] font-extrabold text-amber tap-scale">Load Example</button>
+                <button type="button" onclick="clearSmartBoardInput()" class="text-[0.69rem] font-bold text-muted underline">Clear</button>
+              </div>
+            </div>
+            <textarea id="smartRawTextarea" rows="4" oninput="updateSmartBoardPreview()" placeholder="sem-cardboard-200&#10;edsel-shoes-300&#10;sem-paper book-400&#10;nic-keyboard caps-500" class="w-full p-3 rounded-[14px] bg-card border-[1.5px] border-sand font-semibold text-espresso text-[0.83rem] focus:outline-none focus:border-sage resize-y"></textarea>
+          </div>
+
+          <!-- Live Preview -->
+          <div class="rounded-[18px] bg-card border-[1.5px] border-sand p-3.5 flex flex-col gap-2">
+            <div class="flex items-center justify-between gap-2 border-b border-sand pb-1.5">
+              <span class="text-[0.7rem] font-extrabold uppercase tracking-wider text-muted">Live Auto-Sorted Preview</span>
+              <span id="smartPreviewCountBadge" class="px-2 py-0.5 rounded-full bg-beige text-[0.67rem] font-extrabold text-espresso">0 items</span>
+            </div>
+            <div id="smartLivePreviewContent" class="text-[0.78rem] text-muted font-semibold"></div>
+          </div>
+
+          <button type="button" onclick="generateAndSaveFromSmartBoard()" class="min-h-[46px] w-full rounded-[15px] bg-sage text-white font-extrabold text-[0.85rem] card-shadow tap-scale">
+            ✨ Generate & Save to Bank Card
+          </button>
+        </div>
+      </article>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- 4. NEED TO PAY — SEM'S SHARE ★ SUMMARY                             -->
+    <!-- ================================================================== -->
+    <section class="flex flex-col gap-3.5 mt-1" aria-label="Need to Pay Sem Share">
+      <article class="rounded-[24px] bg-beige/80 border-[1.5px] border-sand card-shadow p-4 flex flex-col gap-3">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <h2 class="text-[0.98rem] font-extrabold text-espresso">Need to Pay — Sem's Share</h2>
+              <span class="px-2 py-0.5 rounded-full text-[0.65rem] font-extrabold bg-amber text-white">Sem ★</span>
+            </div>
+            <p id="semSummaryPaidMeta" class="text-[0.72rem] font-semibold text-muted">Paid ₱0.00 of ₱0.00 total</p>
+          </div>
+          <span id="semSummaryFilterBadge" class="px-2.5 py-1 rounded-full text-[0.68rem] font-extrabold bg-card border border-sand text-espresso shrink-0">All Months</span>
+        </div>
+
+        <div class="rounded-[18px] bg-card border border-sand p-3.5 flex items-baseline justify-between flex-wrap gap-2">
+          <div>
+            <div class="text-[0.68rem] font-extrabold uppercase tracking-wider text-muted">Sem Still Needs to Pay</div>
+            <div id="semRegisteredRemaining" class="text-[1.6rem] font-extrabold tabular-nums text-terra leading-tight mt-0.5">₱0.00</div>
+          </div>
+          <div class="text-right">
+            <div class="text-[0.68rem] font-bold text-muted">Others Still Owe</div>
+            <div id="othersOverallRemaining" class="text-[0.95rem] font-extrabold tabular-nums text-amber">₱0.00</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between mb-1.5 px-0.5">
+            <span class="text-[0.71rem] font-extrabold text-muted">Every Sem ★ item:</span>
+            <button type="button" id="toggleSemItemsCollapseBtn" onclick="toggleSemRegisteredList()" class="text-[0.71rem] font-extrabold text-espresso underline">Hide list</button>
+          </div>
+          <div id="semRegisteredItemsList" class="flex flex-col gap-2"></div>
+        </div>
+
+        <div class="pt-2 receipt-dashed flex items-center justify-between text-[0.7rem] font-semibold text-muted">
+          <span id="billsLastUpdatedDisplay">Last updated: Not yet</span>
+          <span>Auto-computed</span>
+        </div>
+      </article>
+
+      <!-- ================================================================ -->
+      <!-- 5. GROUP BILLING BANK CARDS TOOLBAR & MONTH-GROUPED CARDS         -->
+      <!-- ================================================================ -->
+      <div class="grid grid-cols-12 gap-2">
+        <button type="button" onclick="openGroupModal()" class="col-span-7 min-h-[46px] px-3.5 rounded-[15px] bg-espresso text-white font-extrabold text-[0.82rem] card-shadow tap-scale">
+          + New Bank Card
+        </button>
+        <button type="button" onclick="openPeopleModal()" class="col-span-5 min-h-[46px] px-3 rounded-[15px] bg-card border-[1.5px] border-sand text-espresso font-extrabold text-[0.76rem] card-shadow tap-scale">
+          Manage People (+ Name)
+        </button>
+      </div>
+
+      <div id="monthGroupedBankCards" class="flex flex-col gap-5"></div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- 6. BACKUP / RESTORE & RESET                                        -->
+    <!-- ================================================================== -->
+    <footer class="mt-3 rounded-[22px] bg-card border-[1.5px] border-sand p-4 flex flex-col gap-2.5">
+      <div class="text-[0.73rem] font-extrabold uppercase tracking-wider text-muted">Backup & Data Controls</div>
+      <div class="grid grid-cols-3 gap-2">
+        <button type="button" onclick="exportBackupJSON()" class="min-h-[40px] rounded-[12px] bg-beige border border-sand text-espresso font-extrabold text-[0.74rem] tap-scale">Export JSON</button>
+        <button type="button" onclick="triggerImportBackup()" class="min-h-[40px] rounded-[12px] bg-beige border border-sand text-espresso font-extrabold text-[0.74rem] tap-scale">Import JSON</button>
+        <button type="button" onclick="confirmResetSampleData()" class="min-h-[40px] rounded-[12px] bg-terraSoft border border-terra/30 text-terra font-extrabold text-[0.74rem] tap-scale">Reset Demo</button>
+      </div>
+      <input type="file" id="importBackupFileInput" accept="application/json,.json" class="hidden" onchange="handleImportBackupFile(event)" />
+    </footer>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL 1: ACCOUNT ADJUSTMENT SHEET                                    -->
+  <!-- ==================================================================== -->
+  <div id="accountSheet" class="sheet-backdrop fixed inset-0 z-50 bg-espresso/40 flex items-end justify-center" onclick="onBackdropClick(event, 'accountSheet')">
+    <form onsubmit="submitAccountAdjustment(event)" class="sheet-panel w-full max-w-[480px] rounded-t-[28px] bg-card border-t border-sand p-5 flex flex-col gap-3.5">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 id="accountModalTitle" class="text-[1.05rem] font-extrabold text-espresso">Update Account</h3>
+          <p id="accountModalSubtitle" class="text-[0.74rem] font-semibold text-muted"></p>
+        </div>
+        <button type="button" onclick="closeAllSheets()" class="w-8 h-8 rounded-full bg-beige text-espresso font-extrabold">✕</button>
+      </div>
+
+      <div>
+        <label for="accountAmountInput" class="block text-[0.73rem] font-extrabold text-muted mb-1">Amount (₱)</label>
+        <input id="accountAmountInput" type="number" step="0.01" min="0.01" required placeholder="0.00" class="w-full min-h-[45px] px-3.5 rounded-[13px] bg-linen border-[1.5px] border-sand font-extrabold text-espresso focus:outline-none focus:border-sage" />
+      </div>
+
+      <div id="creditMayaRow" class="hidden items-center gap-2 rounded-[12px] bg-amberSoft/60 border border-amber/30 p-2.5">
+        <input id="creditMayaCheckbox" type="checkbox" checked class="w-4 h-4 accent-sage" />
+        <label for="creditMayaCheckbox" class="text-[0.76rem] font-bold text-espresso">Also add this amount to My Savings (Maya)</label>
+      </div>
+
+      <div>
+        <label for="accountNoteInput" class="block text-[0.73rem] font-extrabold text-muted mb-1">Note (optional)</label>
+        <input id="accountNoteInput" type="text" maxlength="60" placeholder="e.g., Payroll, Groceries" class="w-full min-h-[43px] px-3.5 rounded-[13px] bg-linen border-[1.5px] border-sand font-semibold text-espresso focus:outline-none focus:border-sage" />
+      </div>
+
+      <button type="submit" id="accountSubmitBtn" class="min-h-[47px] rounded-[15px] bg-espresso text-white font-extrabold text-[0.88rem] tap-scale">Save</button>
+    </form>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL 2: NEW / EDIT BANK BILLING CARD                                -->
+  <!-- ==================================================================== -->
+  <div id="groupSheet" class="sheet-backdrop fixed inset-0 z-50 bg-espresso/40 flex items-end justify-center" onclick="onBackdropClick(event, 'groupSheet')">
+    <form onsubmit="submitBillingGroup(event)" class="sheet-panel w-full max-w-[480px] rounded-t-[28px] bg-card border-t border-sand p-5 flex flex-col gap-3.5">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 id="groupModalTitle" class="text-[1.05rem] font-extrabold text-espresso">New Bank Billing Card</h3>
+          <p class="text-[0.74rem] font-semibold text-muted">Choose bank, specific date, and cut-off</p>
+        </div>
+        <button type="button" onclick="closeAllSheets()" class="w-8 h-8 rounded-full bg-beige text-espresso font-extrabold">✕</button>
+      </div>
+
+      <input type="hidden" id="editGroupId" />
+
+      <div>
+        <label for="groupBankInput" class="block text-[0.73rem] font-extrabold text-muted mb-1">Bank / Biller</label>
+        <input id="groupBankInput" type="text" maxlength="32" required placeholder="e.g., BDO, Maya, UnionBank" class="w-full min-h-[44px] px-3.5 rounded-[13px] bg-linen border-[1.5px] border-sand font-extrabold text-espresso focus:outline-none focus:border-sage" />
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div>
+          <label for="groupDateInput" class="block text-[0.73rem] font-extrabold text-muted mb-1">Specific Date</label>
+          <input id="groupDateInput" type="date" required onchange="autoDetectGroupCutoff()" class="w-full min-h-[44px] px-3 rounded-[13px] bg-linen border-[1.5px] border-sand font-bold text-espresso focus:outline-none focus:border-sage" />
+        </div>
+        <div>
+          <span class="block text-[0.73rem] font-extrabold text-muted mb-1">Cut-off</span>
+          <div class="grid grid-cols-2 gap-1 bg-linen p-1 rounded-[13px] border border-sand">
+            <button type="button" id="groupCutoffFirstBtn" onclick="selectGroupCutoff('1-15')" class="min-h-[34px] rounded-[10px] text-[0.7rem] font-extrabold">1–15</button>
+            <button type="button" id="groupCutoffSecondBtn" onclick="selectGroupCutoff('16-end')" class="min-h-[34px] rounded-[10px] text-[0.7rem] font-extrabold">16–End</button>
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="min-h-[47px] rounded-[15px] bg-sage text-white font-extrabold text-[0.88rem] tap-scale">Save Bank Card</button>
+    </form>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL 3: ADD / EDIT BILLING ITEM                                     -->
+  <!-- ==================================================================== -->
+  <div id="itemSheet" class="sheet-backdrop fixed inset-0 z-50 bg-espresso/40 flex items-end justify-center" onclick="onBackdropClick(event, 'itemSheet')">
+    <form onsubmit="submitBillItem(event, false)" class="sheet-panel w-full max-w-[480px] rounded-t-[28px] bg-card border-t border-sand p-5 flex flex-col gap-3 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 id="itemModalTitle" class="text-[1.05rem] font-extrabold text-espresso">Add Billing Item</h3>
+          <p id="itemModalSubtitle" class="text-[0.73rem] font-semibold text-muted"></p>
+        </div>
+        <button type="button" onclick="closeAllSheets()" class="w-8 h-8 rounded-full bg-beige text-espresso font-extrabold">✕</button>
+      </div>
+
+      <input type="hidden" id="itemGroupId" />
+      <input type="hidden" id="editItemId" />
+
+      <div>
+        <div class="flex items-center justify-between mb-1">
+          <label for="itemPersonInput" class="text-[0.73rem] font-extrabold text-muted">Person</label>
+          <button type="button" onclick="toggleInlineNewPerson()" class="text-[0.7rem] font-extrabold text-sage underline">+ Add Name</button>
+        </div>
+        <div id="itemPersonChips" class="flex flex-wrap gap-1.5 mb-2"></div>
+        <input id="itemPersonInput" type="text" maxlength="30" required placeholder="Sem" class="w-full min-h-[42px] px-3.5 rounded-[12px] bg-linen border-[1.5px] border-sand font-extrabold text-espresso" />
+        <div id="inlineNewPersonBox" class="hidden mt-2 gap-2">
+          <input id="inlineNewPersonInput" type="text" maxlength="30" placeholder="New person name" class="flex-1 min-h-[38px] px-3 rounded-[10px] bg-beige border border-sand font-bold text-espresso" />
+          <button type="button" onclick="addInlineNewPerson()" class="px-3 rounded-[10px] bg-sage text-white font-extrabold text-[0.75rem]">Add</button>
+        </div>
+      </div>
+
+      <div>
+        <label for="itemDescInput" class="block text-[0.73rem] font-extrabold text-muted mb-1">Item / Billing Description</label>
+        <input id="itemDescInput" type="text" maxlength="60" required placeholder="e.g., Dog food, Groceries" class="w-full min-h-[43px] px-3.5 rounded-[12px] bg-linen border-[1.5px] border-sand font-semibold text-espresso" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-2.5">
+        <div>
+          <label for="itemAmountInput" class="block text-[0.73rem] font-extrabold text-muted mb-1">Item Price (₱)</label>
+          <input id="itemAmountInput" type="number" step="0.01" min="0.01" required placeholder="0.00" class="w-full min-h-[43px] px-3 rounded-[12px] bg-linen border-[1.5px] border-sand font-extrabold text-espresso" />
+        </div>
+        <div>
+          <label for="itemPaidInput" class="block text-[0.73rem] font-extrabold text-muted mb-1">Advance Paid (₱)</label>
+          <input id="itemPaidInput" type="number" step="0.01" min="0" value="0" placeholder="0.00" class="w-full min-h-[43px] px-3 rounded-[12px] bg-linen border-[1.5px] border-sand font-extrabold text-espresso" />
+        </div>
+      </div>
+
+      <div class="rounded-[14px] bg-linen border border-sand p-3 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <label for="itemDueDateInput" class="text-[0.72rem] font-extrabold text-espresso">Specific Date & Cut-off</label>
+          <button type="button" onclick="resetItemDateToCardDefault()" class="text-[0.68rem] font-bold text-sage underline">Use Card Date</button>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <input id="itemDueDateInput" type="date" onchange="autoDetectItemCutoff()" class="w-full min-h-[40px] px-3 rounded-[10px] bg-card border border-sand font-bold text-espresso" />
+          <div class="grid grid-cols-2 gap-1 bg-beige p-1 rounded-[10px] border border-sand">
+            <button type="button" id="itemCutoffFirstBtn" onclick="selectItemCutoff('1-15')" class="min-h-[30px] rounded-[8px] text-[0.68rem] font-extrabold">1–15</button>
+            <button type="button" id="itemCutoffSecondBtn" onclick="selectItemCutoff('16-end')" class="min-h-[30px] rounded-[8px] text-[0.68rem] font-extrabold">16–End</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <button type="submit" class="min-h-[45px] rounded-[14px] bg-espresso text-white font-extrabold text-[0.86rem] tap-scale">Save Item</button>
+        <button type="button" id="saveAndAddAnotherBtn" onclick="submitBillItem(null, true)" class="min-h-[42px] rounded-[14px] bg-sageSoft border border-sage/30 text-sage font-extrabold text-[0.82rem] tap-scale">+ Save & Add Another</button>
+        <button type="button" id="deleteItemModalBtn" onclick="deleteCurrentModalItem()" class="hidden min-h-[40px] rounded-[14px] bg-terraSoft border border-terra/30 text-terra font-extrabold text-[0.8rem]">Delete Item</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL 4: PARTIAL / ADVANCE PAYMENT SHEET                             -->
+  <!-- ==================================================================== -->
+  <div id="partialSheet" class="sheet-backdrop fixed inset-0 z-50 bg-espresso/40 flex items-end justify-center" onclick="onBackdropClick(event, 'partialSheet')">
+    <form onsubmit="submitPartialPayment(event)" class="sheet-panel w-full max-w-[480px] rounded-t-[28px] bg-card border-t border-sand p-5 flex flex-col gap-3.5">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-[1.05rem] font-extrabold text-espresso">Advance / Partial Payment</h3>
+          <p id="partialModalSubtitle" class="text-[0.73rem] font-semibold text-muted"></p>
+        </div>
+        <button type="button" onclick="closeAllSheets()" class="w-8 h-8 rounded-full bg-beige text-espresso font-extrabold">✕</button>
+      </div>
+
+      <div id="partialSummaryBox" class="rounded-[14px] bg-linen border border-sand p-3 text-[0.78rem] font-bold text-espresso"></div>
+
+      <div>
+        <label for="partialAddInput" class="block text-[0.73rem] font-extrabold text-muted mb-1">Add Advance Payment Now (₱)</label>
+        <input id="partialAddInput" type="number" step="0.01" min="0" placeholder="0.00" class="w-full min-h-[44px] px-3.5 rounded-[12px] bg-linen border-[1.5px] border-sand font-extrabold text-espresso" />
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button type="submit" class="min-h-[44px] rounded-[13px] bg-amber text-white font-extrabold text-[0.82rem] tap-scale">Save Partial</button>
+        <button type="button" onclick="markPartialItemFullyPaid()" class="min-h-[44px] rounded-[13px] bg-sage text-white font-extrabold text-[0.82rem] tap-scale">Mark Fully Paid</button>
+      </div>
+      <button type="button" onclick="resetPartialItemPaid()" class="min-h-[38px] rounded-[12px] bg-beige border border-sand text-muted font-extrabold text-[0.75rem]">Reset to Unpaid (₱0.00)</button>
+    </form>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL 5: MANAGE PEOPLE                                             -->
+  <!-- ==================================================================== -->
+  <div id="peopleSheet" class="sheet-backdrop fixed inset-0 z-50 bg-espresso/40 flex items-end justify-center" onclick="onBackdropClick(event, 'peopleSheet')">
+    <div class="sheet-panel w-full max-w-[480px] rounded-t-[28px] bg-card border-t border-sand p-5 flex flex-col gap-3.5">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h3 class="text-[1.05rem] font-extrabold text-espresso">Manage People</h3>
+          <p class="text-[0.73rem] font-semibold text-muted">Sem ★ is locked as your personal profile</p>
+        </div>
+        <button type="button" onclick="closeAllSheets()" class="w-8 h-8 rounded-full bg-beige text-espresso font-extrabold">✕</button>
+      </div>
+
+      <form onsubmit="submitNewPerson(event)" class="flex gap-2">
+        <input id="newPersonInput" type="text" maxlength="30" required placeholder="Add name (e.g., Mia)" class="flex-1 min-h-[42px] px-3.5 rounded-[12px] bg-linen border-[1.5px] border-sand font-bold text-espresso" />
+        <button type="submit" class="px-4 rounded-[12px] bg-sage text-white font-extrabold text-[0.8rem] tap-scale">+ Add</button>
+      </form>
+
+      <div id="peopleListContainer" class="flex flex-wrap gap-2"></div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- MODAL 6: CONFIRM ACTION SHEET                                        -->
+  <!-- ==================================================================== -->
+  <div id="confirmSheet" class="sheet-backdrop fixed inset-0 z-[60] bg-espresso/45 flex items-center justify-center p-4" onclick="onBackdropClick(event, 'confirmSheet')">
+    <div class="sheet-panel w-full max-w-[360px] rounded-[24px] bg-card border border-sand p-5 flex flex-col gap-3.5 card-shadow">
+      <h3 id="confirmTitle" class="text-[1rem] font-extrabold text-espresso">Confirm</h3>
+      <p id="confirmMessage" class="text-[0.78rem] font-semibold text-muted"></p>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="closeConfirmSheet()" class="min-h-[42px] rounded-[12px] bg-beige border border-sand text-espresso font-extrabold text-[0.8rem]">Cancel</button>
+        <button type="button" id="confirmAcceptBtn" onclick="runPendingConfirm()" class="min-h-[42px] rounded-[12px] bg-terra text-white font-extrabold text-[0.8rem]">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'sems_budget_pwa_v5';
+    const OWNER_NAME = 'sem';
+    const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+    /* ==================== DEFENSIVE DOM HELPERS ==================== */
+    function getEl(id) {
+      return document.getElementById(id) || null;
+    }
+
+    function setText(id, text) {
+      const el = getEl(id);
+      if (el) el.textContent = text;
+    }
+
+    function setHTML(id, html) {
+      const el = getEl(id);
+      if (el) el.innerHTML = html;
+    }
+
+    function showEl(id) {
+      const el = getEl(id);
+      if (el) el.classList.remove('hidden');
+    }
+
+    function hideEl(id) {
+      const el = getEl(id);
+      if (el) el.classList.add('hidden');
+    }
+
+    function reportRuntimeError(msg) {
+      setText('globalErrorMessage', String(msg || 'Unexpected display error'));
+      showEl('globalErrorBanner');
+    }
+
+    window.addEventListener('error', (event) => {
+      reportRuntimeError(event.message || 'Script error');
+    });
+
+    window.addEventListener('unhandledrejection', (event) => {
+      reportRuntimeError(event.reason ? String(event.reason) : 'Unhandled promise rejection');
+    });
+
+    /* ==================== FORMATTING & PEOPLE HELPERS ==================== */
+    function round2(n) {
+      const num = Number(n);
+      if (!Number.isFinite(num)) return 0;
+      return Math.round((num + Number.EPSILON) * 100) / 100;
+    }
+
+    function formatPHP(n) {
+      const val = round2(n);
+      return '₱' + val.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function formatPlain(n) {
+      const val = round2(n);
+      return val.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function normKey(s) {
+      return String(s || '').trim().toLowerCase();
+    }
+
+    function isSem(name) {
+      return normKey(name) === OWNER_NAME;
+    }
+
+    function cleanPersonDisplay(name) {
+      const trimmed = String(name || '').trim();
+      if (!trimmed) return 'Sem';
+      if (isSem(trimmed)) return 'Sem';
+      return trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+    }
+
+    function escapeHTML(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatTimestamp(iso) {
+      if (!iso) return 'Not yet';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return 'Not yet';
+      return d.toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function formatDueDate(ymd) {
+      if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return 'No date';
+      const [y, m, d] = ymd.split('-').map(Number);
+      const monthName = MONTHS_SHORT[(m || 1) - 1] || 'Jan';
+      return `${monthName} ${d}, ${y}`;
+    }
+
+    function getMonthKey(ymd) {
+      if (!ymd || ymd.length < 7) return 'Unknown';
+      return ymd.slice(0, 7);
+    }
+
+    function cutoffFromDate(ymd) {
+      if (!ymd) return '1-15';
+      const day = Number((ymd.split('-')[2]) || 1);
+      return day <= 15 ? '1-15' : '16-end';
+    }
+
+    function formatCutoffLabel(cutoff) {
+      return cutoff === '1-15' ? '1–15 Cut-off' : '16–End Cut-off';
+    }
+
+    function formatMonthKeyLabel(ym) {
+      if (!ym || ym === 'all') return 'All Months';
+      const [y, m] = ym.split('-').map(Number);
+      const full = MONTHS_FULL[(m || 1) - 1] || 'Month';
+      return `${full} ${y}`;
+    }
+
+    function getBankAccentClasses(bank) {
+      const k = normKey(bank);
+      if (k.includes('bdo')) return 'bg-amberSoft text-amber border-amber/35';
+      if (k.includes('maya')) return 'bg-sageSoft text-sage border-sage/35';
+      if (k.includes('union')) return 'bg-oliveSoft text-olive border-olive/35';
+      if (k.includes('east')) return 'bg-beige text-espresso border-sandDark';
+      return 'bg-beige text-espresso border-sand';
+    }
+
+    function showToast(msg) {
+      const el = getEl('toastBanner');
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.remove('opacity-0', 'translate-y-2', 'pointer-events-none');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.remove('opacity-100', 'translate-y-0');
+        el.classList.add('opacity-0', 'translate-y-2', 'pointer-events-none');
+      }, 2400);
+    }
+
+    /* ==================== STATE & STORAGE ==================== */
+    function createSampleState() {
+      const nowIso = new Date().toISOString();
+      return {
+        selectedMonth: 'all',
+        selectedCutoff: 'all',
+        accounts: {
+          eastwest: {
+            title: 'EastWest Bank',
+            balance: 18000,
+            savingsDeducted: 2000,
+            lastUpdated: nowIso,
+            history: [
+              { id: 'ew_2', type: 'savings', amount: 2000, note: 'Transferred to Maya Savings', date: nowIso },
+              { id: 'ew_1', type: 'add', amount: 20000, note: 'EastWest Payroll Salary', date: nowIso }
+            ]
+          },
+          bdo: {
+            title: 'BDO Bank',
+            balance: 15000,
+            savingsDeducted: 0,
+            lastUpdated: nowIso,
+            history: [
+              { id: 'bdo_1', type: 'add', amount: 15000, note: 'VA Job Payout', date: nowIso }
+            ]
+          },
+          maya: {
+            title: 'My Savings (Maya)',
+            balance: 12000,
+            savingsDeducted: 0,
+            lastUpdated: nowIso,
+            history: [
+              { id: 'maya_2', type: 'add', amount: 2000, note: 'From EastWest Bank', date: nowIso },
+              { id: 'maya_1', type: 'add', amount: 10000, note: 'Starting Maya Savings', date: nowIso }
+            ]
+          },
+          maribank: {
+            title: 'My Money (Maribank)',
+            balance: 8500,
+            savingsDeducted: 0,
+            lastUpdated: nowIso,
+            history: [
+              { id: 'mari_1', type: 'add', amount: 8500, note: 'Stored funds in Maribank', date: nowIso }
+            ]
+          }
+        },
+        knownPeople: ['Sem', 'Nic', 'Edsel'],
+        billsLastUpdated: nowIso,
+        billingGroups: [
+          {
+            id: 'grp_jan2027_bdo',
+            dueDate: '2027-01-12',
+            bank: 'BDO',
+            cutoff: '1-15',
+            items: [
+              { id: 'j_bdo_1', person: 'Sem', desc: 'Groceries & Coffee', amount: 1200, paidAmount: 0, dueDate: '2027-01-12', cutoff: '1-15' },
+              { id: 'j_bdo_2', person: 'Nic', desc: 'Running Shoes', amount: 1500, paidAmount: 500, dueDate: '2027-01-12', cutoff: '1-15' },
+              { id: 'j_bdo_3', person: 'Edsel', desc: 'Phone Case', amount: 350, paidAmount: 0, dueDate: '2027-01-14', cutoff: '1-15' }
+            ]
+          },
+          {
+            id: 'grp_jan2027_maya',
+            dueDate: '2027-01-22',
+            bank: 'Maya',
+            cutoff: '16-end',
+            items: [
+              { id: 'j_maya_1', person: 'Sem', desc: 'WiFi & Cloud', amount: 999, paidAmount: 0, dueDate: '2027-01-22', cutoff: '16-end' },
+              { id: 'j_maya_2', person: 'Nic', desc: 'Spotify Duo', amount: 149, paidAmount: 149, dueDate: '2027-01-22', cutoff: '16-end' }
+            ]
+          },
+          {
+            id: 'grp_jan2027_union',
+            dueDate: '2027-01-28',
+            bank: 'UnionBank',
+            cutoff: '16-end',
+            items: [
+              { id: 'j_ub_1', person: 'Sem', desc: 'Electric Share', amount: 850, paidAmount: 0, dueDate: '2027-01-28', cutoff: '16-end' }
+            ]
+          },
+          {
+            id: 'grp_dec2026_bdo',
+            dueDate: '2026-12-30',
+            bank: 'BDO',
+            cutoff: '16-end',
+            items: [
+              { id: 'd_bdo_1', person: 'Sem', desc: 'Dog food', amount: 100, paidAmount: 0, dueDate: '2026-12-30', cutoff: '16-end' },
+              { id: 'd_bdo_2', person: 'Sem', desc: 'Cat litter', amount: 200, paidAmount: 0, dueDate: '2026-12-30', cutoff: '16-end' },
+              { id: 'd_bdo_3', person: 'Nic', desc: 'bag', amount: 100, paidAmount: 0, dueDate: '2026-12-30', cutoff: '16-end' },
+              { id: 'd_bdo_4', person: 'Nic', desc: 'shoes', amount: 100, paidAmount: 0, dueDate: '2026-12-30', cutoff: '16-end' },
+              { id: 'd_bdo_5', person: 'Nic', desc: 'laptop cover', amount: 200, paidAmount: 0, dueDate: '2026-12-30', cutoff: '16-end' },
+              { id: 'd_bdo_6', person: 'Edsel', desc: 'Installment', amount: 500, paidAmount: 200, dueDate: '2026-12-30', cutoff: '16-end' }
+            ]
+          }
+        ]
+      };
+    }
+
+    function normalizeState(raw) {
+      const base = createSampleState();
+      if (!raw || typeof raw !== 'object') return base;
+
+      const merged = {
+        selectedMonth: raw.selectedMonth || 'all',
+        selectedCutoff: ['all', '1-15', '16-end'].includes(raw.selectedCutoff) ? raw.selectedCutoff : 'all',
+        accounts: {
+          eastwest: { ...base.accounts.eastwest, ...(raw.accounts?.eastwest || {}) },
+          bdo: { ...base.accounts.bdo, ...(raw.accounts?.bdo || {}) },
+          maya: { ...base.accounts.maya, ...(raw.accounts?.maya || {}) },
+          maribank: { ...base.accounts.maribank, ...(raw.accounts?.maribank || {}) }
+        },
+        knownPeople: Array.isArray(raw.knownPeople) && raw.knownPeople.length ? raw.knownPeople : base.knownPeople,
+        billsLastUpdated: raw.billsLastUpdated || base.billsLastUpdated,
+        billingGroups: Array.isArray(raw.billingGroups) ? raw.billingGroups : base.billingGroups
+      };
+
+      if (!merged.knownPeople.some(p => isSem(p))) {
+        merged.knownPeople.unshift('Sem');
+      }
+      return merged;
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createSampleState();
+        return normalizeState(JSON.parse(raw));
+      } catch (err) {
+        return createSampleState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        showToast('Could not save to browser storage');
+      }
+    }
+
+    /* ==================== RUNTIME STATE ==================== */
+    let state = loadState();
+    let heroBreakdownOpen = false;
+    let semListCollapsed = false;
+    let smartBoardCollapsed = false;
+    let smartCutoffValue = '1-15';
+    let smartCutoffManualOverride = false;
+    let activeAccountKey = 'eastwest';
+    let activeAccountMode = 'add';
+    let tempGroupCutoff = '1-15';
+    let tempItemCutoff = '1-15';
+    let activePartialTarget = { groupId: null, itemId: null };
+    let pendingConfirmAction = null;
+    let toastTimer = null;
+
+    function registerPerson(name) {
+      const clean = cleanPersonDisplay(name);
+      if (!state.knownPeople.some(p => normKey(p) === normKey(clean))) {
+        state.knownPeople.push(clean);
+      }
+      return clean;
+    }
+
+    /* ==================== BILLING & FILTER COMPUTATIONS ==================== */
+    function getItemEffectiveDate(item, grp) {
+      return (item && item.dueDate) ? item.dueDate : (grp ? grp.dueDate : '');
+    }
+
+    function getItemEffectiveCutoff(item, grp) {
+      if (item && item.cutoff) return item.cutoff;
+      if (item && item.dueDate) return cutoffFromDate(item.dueDate);
+      return (grp && grp.cutoff) ? grp.cutoff : cutoffFromDate(grp ? grp.dueDate : '');
+    }
+
+    function getAvailableMonths() {
+      const set = new Set();
+      (state.billingGroups || []).forEach(g => {
+        if (g.dueDate && g.dueDate.length >= 7) set.add(getMonthKey(g.dueDate));
+        (g.items || []).forEach(it => {
+          if (it.dueDate && it.dueDate.length >= 7) set.add(getMonthKey(it.dueDate));
+        });
+      });
+      return Array.from(set).sort((a, b) => b.localeCompare(a));
+    }
+
+    function itemMatchesActiveFilter(item, grp) {
+      const effDate = getItemEffectiveDate(item, grp);
+      const effCutoff = getItemEffectiveCutoff(item, grp);
+      if (state.selectedMonth !== 'all' && getMonthKey(effDate) !== state.selectedMonth) return false;
+      if (state.selectedCutoff !== 'all' && effCutoff !== state.selectedCutoff) return false;
+      return true;
+    }
+
+    function groupMatchesActiveFilter(grp) {
+      const groupMatch =
+        (state.selectedMonth === 'all' || getMonthKey(grp.dueDate) === state.selectedMonth) &&
+        (state.selectedCutoff === 'all' || grp.cutoff === state.selectedCutoff);
+      if (groupMatch) return true;
+      return (grp.items || []).some(it => itemMatchesActiveFilter(it, grp));
+    }
+
+    function clampPaid(item) {
+      const total = Math.max(0, round2(item.amount));
+      const paid = Math.min(total, Math.max(0, round2(item.paidAmount)));
+      return {
+        total,
+        paid,
+        remaining: round2(total - paid),
+        status: paid <= 0 ? 'unpaid' : paid >= total ? 'paid' : 'partial'
+      };
+    }
+
+    function computeFilteredBillsData() {
+      let semTotal = 0;
+      let semPaid = 0;
+      let semRemaining = 0;
+      let othersRemaining = 0;
+      const semItems = [];
+
+      const sortedGroups = [...(state.billingGroups || [])].sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
+
+      sortedGroups.forEach(grp => {
+        (grp.items || []).forEach(it => {
+          if (!itemMatchesActiveFilter(it, grp)) return;
+          const info = clampPaid(it);
+          const effDate = getItemEffectiveDate(it, grp);
+          const effCutoff = getItemEffectiveCutoff(it, grp);
+          if (isSem(it.person)) {
+            semTotal = round2(semTotal + info.total);
+            semPaid = round2(semPaid + info.paid);
+            semRemaining = round2(semRemaining + info.remaining);
+            semItems.push({ groupId: grp.id, bank: grp.bank, dueDate: effDate, cutoff: effCutoff, item: it, info });
+          } else {
+            othersRemaining = round2(othersRemaining + info.remaining);
+          }
+        });
+      });
+
+      semItems.sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
+      const matchingGroups = sortedGroups.filter(g => groupMatchesActiveFilter(g));
+      return { semTotal, semPaid, semRemaining, othersRemaining, semItems, matchingGroups };
+    }
+
+    function groupItemsByPerson(items) {
+      const map = new Map();
+      (items || []).forEach(it => {
+        const info = clampPaid(it);
+        const key = normKey(it.person);
+        if (!map.has(key)) {
+          map.set(key, {
+            key,
+            displayName: isSem(it.person) ? 'Sem' : cleanPersonDisplay(it.person),
+            isSem: isSem(it.person),
+            items: [],
+            total: 0,
+            paid: 0,
+            remaining: 0
+          });
+        }
+        const pg = map.get(key);
+        pg.items.push({ ...it, info });
+        pg.total = round2(pg.total + info.total);
+        pg.paid = round2(pg.paid + info.paid);
+        pg.remaining = round2(pg.remaining + info.remaining);
+      });
+      return Array.from(map.values()).sort((a, b) => (a.isSem === b.isSem ? 0 : a.isSem ? -1 : 1));
+    }
+
+    /* ==================== FILTER ACTIONS ==================== */
+    function onMonthFilterChange(val) {
+      state.selectedMonth = val || 'all';
+      saveState();
+      renderAll();
+    }
+
+    function setCutoffFilter(cutoff) {
+      state.selectedCutoff = cutoff;
+      saveState();
+      renderAll();
+    }
+
+    function toggleHeroBreakdown() {
+      heroBreakdownOpen = !heroBreakdownOpen;
+      const panel = getEl('heroBreakdownPanel');
+      const chev = getEl('heroBreakdownChevron');
+      if (panel) panel.classList.toggle('hidden', !heroBreakdownOpen);
+      if (chev) chev.textContent = heroBreakdownOpen ? '▴' : '▾';
+    }
+
+    function toggleSemRegisteredList() {
+      semListCollapsed = !semListCollapsed;
+      const list = getEl('semRegisteredItemsList');
+      const btn = getEl('toggleSemItemsCollapseBtn');
+      if (list) list.classList.toggle('hidden', semListCollapsed);
+      if (btn) btn.textContent = semListCollapsed ? 'Show list' : 'Hide list';
+    }
+
+    /* ==================== ACCOUNT ADJUSTMENTS ==================== */
+    function openAccountModal(accountKey, mode) {
+      activeAccountKey = accountKey;
+      activeAccountMode = mode;
+      const acc = state.accounts[accountKey];
+      if (!acc) return;
+
+      const modeLabels = {
+        add: '+ Add Funds',
+        minus: '− Minus Funds',
+        savings: '− Transfer to Savings',
+        set: 'Set Exact Balance'
+      };
+
+      setText('accountModalTitle', `${acc.title} • ${modeLabels[mode] || 'Update'}`);
+      setText('accountModalSubtitle', `Current balance: ${formatPHP(acc.balance)}`);
+
+      const amtInp = getEl('accountAmountInput');
+      if (amtInp) {
+        amtInp.value = mode === 'set' ? String(acc.balance) : '';
+        amtInp.focus();
+      }
+      const noteInp = getEl('accountNoteInput');
+      if (noteInp) noteInp.value = '';
+
+      const mayaRow = getEl('creditMayaRow');
+      if (mayaRow) {
+        const showMaya = accountKey === 'eastwest' && mode === 'savings';
+        mayaRow.classList.toggle('hidden', !showMaya);
+        mayaRow.classList.toggle('flex', showMaya);
+      }
+
+      openSheet('accountSheet');
+    }
+
+    function submitAccountAdjustment(e) {
+      if (e) e.preventDefault();
+      const acc = state.accounts[activeAccountKey];
+      if (!acc) return;
+
+      const amount = round2(parseFloat(getEl('accountAmountInput')?.value));
+      if (!Number.isFinite(amount) || (activeAccountMode !== 'set' && amount <= 0) || (activeAccountMode === 'set' && amount < 0)) {
+        showToast('Enter a valid amount');
+        return;
+      }
+
+      const note = (getEl('accountNoteInput')?.value || '').trim();
+      const nowIso = new Date().toISOString();
+
+      if (activeAccountMode === 'add') {
+        acc.balance = round2(acc.balance + amount);
+      } else if (activeAccountMode === 'minus') {
+        acc.balance = round2(acc.balance - amount);
+      } else if (activeAccountMode === 'savings') {
+        acc.balance = round2(acc.balance - amount);
+        acc.savingsDeducted = round2((acc.savingsDeducted || 0) + amount);
+        if (activeAccountKey === 'eastwest' && getEl('creditMayaCheckbox')?.checked) {
+          state.accounts.maya.balance = round2(state.accounts.maya.balance + amount);
+          state.accounts.maya.lastUpdated = nowIso;
+          state.accounts.maya.history.unshift({
+            id: 'h_' + Date.now(),
+            type: 'add',
+            amount,
+            note: note || 'From EastWest Bank',
+            date: nowIso
+          });
+          state.accounts.maya.history = state.accounts.maya.history.slice(0, 6);
+        }
+      } else if (activeAccountMode === 'set') {
+        acc.balance = amount;
+      }
+
+      acc.lastUpdated = nowIso;
+      acc.history = acc.history || [];
+      acc.history.unshift({
+        id: 'h_' + Date.now(),
+        type: activeAccountMode,
+        amount,
+        note: note || activeAccountMode.toUpperCase(),
+        date: nowIso
+      });
+      acc.history = acc.history.slice(0, 6);
+
+      saveState();
+      closeAllSheets();
+      renderAll();
+      showToast(`${acc.title} updated`);
+    }
+
+    /* ==================== SMART PASTE / AUTO-SORT BOARD ==================== */
+    function initSmartBoardDefaults() {
+      const dateInp = getEl('smartDateInput');
+      if (dateInp && !dateInp.value) dateInp.value = '2027-01-12';
+      smartCutoffValue = cutoffFromDate(dateInp ? dateInp.value : '2027-01-12');
+      smartCutoffManualOverride = false;
+      refreshSmartCutoffUI();
+      updateSmartBoardPreview();
+    }
+
+    function toggleSmartBoardBody() {
+      smartBoardCollapsed = !smartBoardCollapsed;
+      const body = getEl('smartBoardBody');
+      if (body) body.classList.toggle('hidden', smartBoardCollapsed);
+      setText('smartBoardCollapseBtn', smartBoardCollapsed ? 'Open Board' : 'Hide');
+    }
+
+    function pickSmartBank(bankName) {
+      const inp = getEl('smartBankInput');
+      if (inp) inp.value = bankName;
+      updateSmartBoardPreview();
+    }
+
+    function onSmartDateChange() {
+      const dateVal = getEl('smartDateInput')?.value || '';
+      smartCutoffValue = cutoffFromDate(dateVal);
+      smartCutoffManualOverride = false;
+      refreshSmartCutoffUI();
+      updateSmartBoardPreview();
+    }
+
+    function setSmartCutoff(cutoff, isManual) {
+      smartCutoffValue = cutoff;
+      if (isManual) smartCutoffManualOverride = true;
+      refreshSmartCutoffUI();
+      updateSmartBoardPreview();
+    }
+
+    function refreshSmartCutoffUI() {
+      const activeCls = 'min-h-[32px] rounded-[9px] text-[0.69rem] font-extrabold bg-card text-espresso card-shadow transition px-1.5';
+      const idleCls = 'min-h-[32px] rounded-[9px] text-[0.69rem] font-bold text-muted transition px-1.5';
+      const fBtn = getEl('smartCutoffFirstBtn');
+      const sBtn = getEl('smartCutoffSecondBtn');
+      if (fBtn) fBtn.className = smartCutoffValue === '1-15' ? activeCls : idleCls;
+      if (sBtn) sBtn.className = smartCutoffValue === '16-end' ? activeCls : idleCls;
+
+      const dateVal = getEl('smartDateInput')?.value || '';
+      const cutoffCls = smartCutoffValue === '1-15'
+        ? 'bg-sageSoft border-sage/30 text-sage'
+        : 'bg-amberSoft border-amber/35 text-amber';
+      setHTML('smartDateCutoffBadgePreview', `
+        <span>Tag:</span>
+        <span class="px-2 py-0.5 rounded-full bg-beige border border-sand text-espresso font-extrabold">📅 ${escapeHTML(formatDueDate(dateVal))}</span>
+        <span class="px-2 py-0.5 rounded-full border font-extrabold ${cutoffCls}">${escapeHTML(formatCutoffLabel(smartCutoffValue))}</span>
+      `);
+    }
+
+    function loadSmartBoardExample() {
+      const ta = getEl('smartRawTextarea');
+      if (ta) {
+        ta.value = [
+          'sem-cardboard-200',
+          'edsel-shoes-300',
+          'sem-paper book-400',
+          'nic-keyboard caps-500'
+        ].join('\n');
+      }
+      updateSmartBoardPreview();
+      showToast('Loaded example lines!');
+    }
+
+    function clearSmartBoardInput() {
+      const ta = getEl('smartRawTextarea');
+      if (ta) ta.value = '';
+      updateSmartBoardPreview();
+    }
+
+    function parseSingleRawBillingLine(rawLine, defaultDate, defaultCutoff) {
+      let line = String(rawLine || '').trim();
+      if (!line) return null;
+      line = line.replace(/^([•*]|(\d+[.)]))\s*/, '').trim();
+      if (!line || /^(total|overall\s*total|subtotal)\s*:/i.test(line)) return null;
+
+      let specificDate = defaultDate;
+      let specificCutoff = defaultCutoff;
+
+      const trailingIso = line.match(/[\s-]+(\d{4}-\d{2}-\d{2})\s*$/);
+      if (trailingIso) {
+        specificDate = trailingIso[1];
+        specificCutoff = cutoffFromDate(specificDate);
+        line = line.slice(0, trailingIso.index).trim();
+      }
+
+      if (line.includes('-')) {
+        const parts = line.split('-').map(s => s.trim()).filter(Boolean);
+        if (parts.length >= 3) {
+          const rawPerson = parts[0];
+          const numStr = parts[parts.length - 1].replace(/[₱pP,\s]/g, '');
+          if (/^\d+(\.\d+)?$/.test(numStr)) {
+            const amount = round2(parseFloat(numStr));
+            const desc = parts.slice(1, -1).join(' - ').trim();
+            if (rawPerson && desc && amount > 0) {
+              return { person: cleanPersonDisplay(rawPerson), desc, amount, dueDate: specificDate, cutoff: specificCutoff };
+            }
+          }
+        }
+      }
+
+      const tailMatch = line.match(/^(.*?)\s*[-–—:]?\s*[₱pP]?\s*([\d,]+(?:\.\d+)?)\s*$/);
+      if (tailMatch) {
+        const left = tailMatch[1].trim();
+        const amount = round2(parseFloat(tailMatch[2].replace(/,/g, '')));
+        if (left && amount > 0) {
+          const words = left.split(/\s+/);
+          if (words.length >= 2) {
+            return {
+              person: cleanPersonDisplay(words[0]),
+              desc: words.slice(1).join(' '),
+              amount,
+              dueDate: specificDate,
+              cutoff: specificCutoff
+            };
+          }
+        }
+      }
+      return { errorLine: rawLine.trim() };
+    }
+
+    function parseSmartRawText() {
+      const bank = (getEl('smartBankInput')?.value || 'BDO').trim() || 'BDO';
+      const defaultDate = getEl('smartDateInput')?.value || new Date().toISOString().split('T')[0];
+      const defaultCutoff = smartCutoffValue || cutoffFromDate(defaultDate);
+      const rawText = getEl('smartRawTextarea')?.value || '';
+
+      const parsedItems = [];
+      const invalidLines = [];
+
+      rawText.split(/\r?\n/).forEach(l => {
+        if (!l.trim()) return;
+        const res = parseSingleRawBillingLine(l, defaultDate, defaultCutoff);
+        if (!res) return;
+        if (res.errorLine) invalidLines.push(res.errorLine);
+        else parsedItems.push(res);
+      });
+
+      const map = new Map();
+      let overallTotal = 0;
+      let semShareTotal = 0;
+
+      parsedItems.forEach(it => {
+        const key = normKey(it.person);
+        if (!map.has(key)) {
+          map.set(key, { key, displayName: isSem(it.person) ? 'Sem' : it.person, isSem: isSem(it.person), items: [], total: 0 });
+        }
+        const pg = map.get(key);
+        pg.items.push(it);
+        pg.total = round2(pg.total + it.amount);
+        overallTotal = round2(overallTotal + it.amount);
+        if (pg.isSem) semShareTotal = round2(semShareTotal + it.amount);
+      });
+
+      const personGroups = Array.from(map.values()).sort((a, b) => (a.isSem === b.isSem ? 0 : a.isSem ? -1 : 1));
+      return { bank, defaultDate, defaultCutoff, parsedItems, personGroups, overallTotal, semShareTotal, invalidLines };
+    }
+
+    function updateSmartBoardPreview() {
+      const res = parseSmartRawText();
+      setText('smartPreviewCountBadge', `${res.parsedItems.length} ${res.parsedItems.length === 1 ? 'item' : 'items'}`);
+
+      if (!res.parsedItems.length && !res.invalidLines.length) {
+        setHTML('smartLivePreviewContent', 'Paste lines above or tap <strong>Load Example</strong> to preview totals.');
+        return;
+      }
+
+      const groupsHTML = res.personGroups.map(pg => `
+        <div class="rounded-[12px] ${pg.isSem ? 'bg-amberSoft/50 border border-amber/35' : 'bg-linen border border-sand'} p-2 flex flex-col gap-0.5">
+          <div class="flex justify-between text-[0.78rem] font-extrabold">
+            <span>${pg.isSem ? 'Sem ★' : escapeHTML(pg.displayName)}</span>
+            <span class="tabular-nums">${formatPHP(pg.total)}</span>
+          </div>
+          ${pg.items.map(it => `<div class="flex justify-between text-[0.72rem] text-muted"><span>${escapeHTML(it.desc)}</span><span class="tabular-nums">${formatPHP(it.amount)}</span></div>`).join('')}
+        </div>
+      `).join('');
+
+      setHTML('smartLivePreviewContent', `
+        <div class="flex flex-col gap-1.5">
+          ${groupsHTML}
+          <div class="pt-1 border-t border-sand flex justify-between text-[0.76rem] font-extrabold">
+            <span class="text-amber">Sem ★: ${formatPHP(res.semShareTotal)}</span>
+            <span class="text-espresso">Total: ${formatPHP(res.overallTotal)}</span>
+          </div>
+        </div>
+      `);
+    }
+
+    function generateAndSaveFromSmartBoard() {
+      const res = parseSmartRawText();
+      if (!res.parsedItems.length) {
+        showToast('Paste at least one valid line');
+        return;
+      }
+
+      res.parsedItems.forEach(it => { it.person = registerPerson(it.person); });
+
+      let grp = state.billingGroups.find(g => normKey(g.bank) === normKey(res.bank) && g.dueDate === res.defaultDate);
+      if (!grp) {
+        grp = {
+          id: 'grp_' + Date.now() + Math.random().toString(36).slice(2, 5),
+          bank: res.bank,
+          dueDate: res.defaultDate,
+          cutoff: res.defaultCutoff,
+          items: []
+        };
+        state.billingGroups.push(grp);
+      }
+
+      res.parsedItems.forEach(it => {
+        grp.items.push({
+          id: 'itm_' + Date.now() + Math.random().toString(36).slice(2, 6),
+          person: it.person,
+          desc: it.desc,
+          amount: it.amount,
+          paidAmount: 0,
+          dueDate: it.dueDate,
+          cutoff: it.cutoff
+        });
+      });
+
+      state.selectedMonth = 'all';
+      state.selectedCutoff = 'all';
+      state.billsLastUpdated = new Date().toISOString();
+      saveState();
+      clearSmartBoardInput();
+      renderAll();
+      showToast(`Saved ${res.parsedItems.length} items to ${res.bank}`);
+    }
+
+    /* ==================== BANK CARDS, ITEMS & PARTIAL PAYMENTS ==================== */
+    function openGroupModal(groupId) {
+      const grp = groupId ? state.billingGroups.find(g => g.id === groupId) : null;
+      setText('groupModalTitle', grp ? 'Edit Bank Card' : 'New Bank Billing Card');
+      const idInp = getEl('editGroupId');
+      const bankInp = getEl('groupBankInput');
+      const dateInp = getEl('groupDateInput');
+      if (idInp) idInp.value = grp ? grp.id : '';
+      if (bankInp) bankInp.value = grp ? grp.bank : 'BDO';
+      if (dateInp) dateInp.value = grp ? grp.dueDate : '2027-01-15';
+      selectGroupCutoff(grp ? grp.cutoff : '1-15');
+      openSheet('groupSheet');
+    }
+
+    function autoDetectGroupCutoff() {
+      const val = getEl('groupDateInput')?.value || '';
+      if (val) selectGroupCutoff(cutoffFromDate(val));
+    }
+
+    function selectGroupCutoff(cutoff) {
+      tempGroupCutoff = cutoff;
+      const activeCls = 'min-h-[34px] rounded-[10px] text-[0.7rem] font-extrabold bg-card text-espresso card-shadow';
+      const idleCls = 'min-h-[34px] rounded-[10px] text-[0.7rem] font-bold text-muted';
+      const f = getEl('groupCutoffFirstBtn');
+      const s = getEl('groupCutoffSecondBtn');
+      if (f) f.className = cutoff === '1-15' ? activeCls : idleCls;
+      if (s) s.className = cutoff === '16-end' ? activeCls : idleCls;
+    }
+
+    function submitBillingGroup(e) {
+      if (e) e.preventDefault();
+      const editId = getEl('editGroupId')?.value || '';
+      const bank = (getEl('groupBankInput')?.value || '').trim();
+      const dueDate = getEl('groupDateInput')?.value || '';
+      if (!bank || !dueDate) return;
+
+      if (editId) {
+        const grp = state.billingGroups.find(g => g.id === editId);
+        if (grp) {
+          grp.bank = bank;
+          grp.dueDate = dueDate;
+          grp.cutoff = tempGroupCutoff;
+        }
+      } else {
+        state.billingGroups.push({
+          id: 'grp_' + Date.now(),
+          bank,
+          dueDate,
+          cutoff: tempGroupCutoff,
+          items: []
+        });
+      }
+
+      state.billsLastUpdated = new Date().toISOString();
+      saveState();
+      closeAllSheets();
+      renderAll();
+      showToast('Bank card saved');
+    }
+
+    function confirmDeleteGroup(groupId) {
+      const grp = state.billingGroups.find(g => g.id === groupId);
+      if (!grp) return;
+      openConfirm('Delete Bank Card?', `Remove ${grp.bank} (${formatDueDate(grp.dueDate)}) and its items?`, () => {
+        state.billingGroups = state.billingGroups.filter(g => g.id !== groupId);
+        state.billsLastUpdated = new Date().toISOString();
+        saveState();
+        renderAll();
+        showToast('Bank card deleted');
+      });
+    }
+
+    function openAddItemModal(groupId) {
+      const grp = state.billingGroups.find(g => g.id === groupId);
+      if (!grp) return;
+      setText('itemModalTitle', 'Add Billing Item');
+      setText('itemModalSubtitle', `${grp.bank} • 📅 ${formatDueDate(grp.dueDate)}`);
+      getEl('itemGroupId').value = groupId;
+      getEl('editItemId').value = '';
+      getEl('itemPersonInput').value = 'Sem';
+      getEl('itemDescInput').value = '';
+      getEl('itemAmountInput').value = '';
+      getEl('itemPaidInput').value = '0';
+      getEl('itemDueDateInput').value = grp.dueDate;
+      selectItemCutoff(grp.cutoff || cutoffFromDate(grp.dueDate));
+      hideEl('inlineNewPersonBox');
+      hideEl('deleteItemModalBtn');
+      showEl('saveAndAddAnotherBtn');
+      renderItemPersonChips('Sem');
+      openSheet('itemSheet');
+    }
+
+    function openEditItemModal(groupId, itemId) {
+      const grp = state.billingGroups.find(g => g.id === groupId);
+      const item = grp?.items?.find(i => i.id === itemId);
+      if (!grp || !item) return;
+
+      const clean = registerPerson(item.person);
+      setText('itemModalTitle', 'Edit Billing Item');
+      setText('itemModalSubtitle', `${grp.bank} • 📅 ${formatDueDate(grp.dueDate)}`);
+      getEl('itemGroupId').value = groupId;
+      getEl('editItemId').value = itemId;
+      getEl('itemPersonInput').value = clean;
+      getEl('itemDescInput').value = item.desc;
+      getEl('itemAmountInput').value = item.amount;
+      getEl('itemPaidInput').value = item.paidAmount || 0;
+      getEl('itemDueDateInput').value = getItemEffectiveDate(item, grp);
+      selectItemCutoff(getItemEffectiveCutoff(item, grp));
+      hideEl('inlineNewPersonBox');
+      showEl('deleteItemModalBtn');
+      hideEl('saveAndAddAnotherBtn');
+      renderItemPersonChips(clean);
+      openSheet('itemSheet');
+    }
+
+    function renderItemPersonChips(selectedName) {
+      const chipsHTML = state.knownPeople.map(p => {
+        const active = normKey(p) === normKey(selectedName);
+        return `<button type="button" onclick="selectItemPerson('${escapeHTML(p)}')" class="px-2.5 py-1 rounded-full text-[0.71rem] font-extrabold border ${active ? 'bg-espresso text-white border-espresso' : 'bg-beige text-espresso border-sand'}">${isSem(p) ? 'Sem ★' : escapeHTML(p)}</button>`;
+      }).join('');
+      setHTML('itemPersonChips', chipsHTML);
+    }
+
+    function selectItemPerson(name) {
+      const inp = getEl('itemPersonInput');
+      if (inp) inp.value = cleanPersonDisplay(name);
+      renderItemPersonChips(name);
+    }
+
+    function toggleInlineNewPerson() {
+      const box = getEl('inlineNewPersonBox');
+      if (!box) return;
+      box.classList.toggle('hidden');
+      box.classList.toggle('flex');
+    }
+
+    function addInlineNewPerson() {
+      const inp = getEl('inlineNewPersonInput');
+      const val = (inp?.value || '').trim();
+      if (!val) return;
+      const clean = registerPerson(val);
+      saveState();
+      if (inp) inp.value = '';
+      hideEl('inlineNewPersonBox');
+      getEl('itemPersonInput').value = clean;
+      renderItemPersonChips(clean);
+      showToast(`Added ${clean}`);
+    }
+
+    function resetItemDateToCardDefault() {
+      const grp = state.billingGroups.find(g => g.id === getEl('itemGroupId')?.value);
+      if (!grp) return;
+      getEl('itemDueDateInput').value = grp.dueDate;
+      selectItemCutoff(grp.cutoff || cutoffFromDate(grp.dueDate));
+    }
+
+    function autoDetectItemCutoff() {
+      const val = getEl('itemDueDateInput')?.value || '';
+      if (val) selectItemCutoff(cutoffFromDate(val));
+    }
+
+    function selectItemCutoff(cutoff) {
+      tempItemCutoff = cutoff;
+      const activeCls = 'min-h-[30px] rounded-[8px] text-[0.68rem] font-extrabold bg-card text-espresso card-shadow';
+      const idleCls = 'min-h-[30px] rounded-[8px] text-[0.68rem] font-bold text-muted';
+      const f = getEl('itemCutoffFirstBtn');
+      const s = getEl('itemCutoffSecondBtn');
+      if (f) f.className = cutoff === '1-15' ? activeCls : idleCls;
+      if (s) s.className = cutoff === '16-end' ? activeCls : idleCls;
+    }
+
+    function submitBillItem(e, keepOpenForAnother) {
+      if (e) e.preventDefault();
+      const grp = state.billingGroups.find(g => g.id === getEl('itemGroupId')?.value);
+      if (!grp) return;
+
+      const editItemId = getEl('editItemId')?.value || '';
+      const person = registerPerson(getEl('itemPersonInput')?.value || 'Sem');
+      const desc = (getEl('itemDescInput')?.value || '').trim();
+      const amount = round2(parseFloat(getEl('itemAmountInput')?.value));
+      const paidRaw = round2(parseFloat(getEl('itemPaidInput')?.value) || 0);
+      const dueDate = getEl('itemDueDateInput')?.value || grp.dueDate;
+      const cutoff = tempItemCutoff || cutoffFromDate(dueDate);
+
+      if (!desc || !Number.isFinite(amount) || amount <= 0) {
+        showToast('Enter description and valid price');
+        return;
+      }
+
+      const paidAmount = Math.min(amount, Math.max(0, paidRaw));
+      if (editItemId) {
+        const it = grp.items.find(i => i.id === editItemId);
+        if (it) Object.assign(it, { person, desc, amount, paidAmount, dueDate, cutoff });
+      } else {
+        grp.items.push({ id: 'itm_' + Date.now() + Math.random().toString(36).slice(2, 5), person, desc, amount, paidAmount, dueDate, cutoff });
+      }
+
+      state.billsLastUpdated = new Date().toISOString();
+      saveState();
+      renderAll();
+
+      if (keepOpenForAnother && !editItemId) {
+        getEl('itemDescInput').value = '';
+        getEl('itemAmountInput').value = '';
+        getEl('itemPaidInput').value = '0';
+        getEl('itemDescInput').focus();
+        showToast(`Saved under ${person}`);
+      } else {
+        closeAllSheets();
+        showToast('Billing item saved');
+      }
+    }
+
+    function deleteCurrentModalItem() {
+      const grp = state.billingGroups.find(g => g.id === getEl('itemGroupId')?.value);
+      const itemId = getEl('editItemId')?.value || '';
+      if (!grp || !itemId) return;
+      grp.items = grp.items.filter(i => i.id !== itemId);
+      state.billsLastUpdated = new Date().toISOString();
+      saveState();
+      closeAllSheets();
+      renderAll();
+      showToast('Item deleted');
+    }
+
+    function toggleSingleItemPaid(groupId, itemId) {
+      const grp = state.billingGroups.find(g => g.id === groupId);
+      const item = grp?.items?.find(i => i.id === itemId);
+      if (!item) return;
+      const info = clampPaid(item);
+      item.paidAmount = info.status === 'paid' ? 0 : info.total;
+      state.billsLastUpdated = new Date().toISOString();
+      saveState();
+      renderAll();
+    }
+
+    function togglePersonAllPaid(groupId, personKey, markPaid) {
+      const grp = state.billingGroups.find(g => g.id === groupId);
+      if (!grp) return;
+      grp.items.forEach(it => {
+        if (normKey(it.person) === personKey) {
+          it.paidAmount = markPaid ? round2(it.amount) : 0;
+        }
+      });
+      state.billsLastUpdated = new Date().toISOString();
+      saveState();
+      renderAll();
+    }
+
+    function openPartialModal(groupId, itemId) {
+      const grp = state.billingGroups.find(g => g.id === groupId);
+      const item = grp?.items?.find(i => i.id === itemId);
+      if (!grp || !item) return;
+      activePartialTarget = { groupId, itemId };
+      const info = clampPaid(item);
+      setText('partialModalSubtitle', `${grp.bank} • ${item.person} - ${item.desc}`);
+      setHTML('partialSummaryBox', `Total: <strong>${formatPHP(info.total)}</strong> • Paid: <strong class="text-sage">${formatPHP(info.paid)}</strong> • Remaining: <strong class="text-terra">${formatPHP(info.remaining)}</strong>`);
+      const inp = getEl('partialAddInput');
+      if (inp) inp.value = '';
+      openSheet('partialSheet');
+    }
+
+    function submitPartialPayment(e) {
+      if (e) e.preventDefault();
+      const grp = state.billingGroups.find(g => g.id === activePartialTarget.groupId);
+      const item = grp?.items?.find(i => i.id === activePartialTarget.itemId);
+      if (!item) return;
+      const addAmt = Math.max(0, round2(parseFloat(getEl('partialAddInput')?.value) || 0));
+      item.paidAmount = Math.min(round2(item.amount), round2((item.paidAmount || 0) + addAmt));
+      state.billsLastUpdated = new Date().toISOString();
+      saveState();
+      closeAllSheets();
+      renderAll();
+      showToast('Partial payment saved');
+    }
+
+    function markPartialItemFullyPaid() {
+      const grp = state.billingGroups.find(g => g.id === activePartialTarget.groupId);
+      const item = grp?.items?.find(i => i.id === activePartialTarget.itemId);
+      if (!item) return;
+      item.paidAmount = round2(item.amount);
+      state.billsLastUpdated = new Date().toISOString();
+      saveState();
+      closeAllSheets();
+      renderAll();
+      showToast('Marked fully paid');
+    }
+
+    function resetPartialItemPaid() {
+      const grp = state.billingGroups.find(g => g.id === activePartialTarget.groupId);
+      const item = grp?.items?.find(i => i.id === activePartialTarget.itemId);
+      if (!item) return;
+      item.paidAmount = 0;
+      state.billsLastUpdated = new Date().toISOString();
+      saveState();
+      closeAllSheets();
+      renderAll();
+      showToast('Reset to unpaid');
+    }
+
+    /* ==================== PEOPLE MANAGER ==================== */
+    function openPeopleModal() {
+      const html = state.knownPeople.map(p => {
+        const locked = isSem(p);
+        return `<span class="px-3 py-1.5 rounded-full text-[0.76rem] font-extrabold border ${locked ? 'bg-amberSoft border-amber/35 text-amber' : 'bg-beige border-sand text-espresso'}">${locked ? 'Sem ★ (Me)' : escapeHTML(p)}</span>`;
+      }).join('');
+      setHTML('peopleListContainer', html);
+      openSheet('peopleSheet');
+    }
+
+    function submitNewPerson(e) {
+      if (e) e.preventDefault();
+      const inp = getEl('newPersonInput');
+      const val = (inp?.value || '').trim();
+      if (!val) return;
+      registerPerson(val);
+      saveState();
+      if (inp) inp.value = '';
+      openPeopleModal();
+      showToast(`Added ${cleanPersonDisplay(val)}`);
+    }
+
+    /* ==================== BACKUP / RESTORE / RESET ==================== */
+    function exportBackupJSON() {
+      try {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `sems-budget-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showToast('Backup exported');
+      } catch (err) {
+        showToast('Export failed');
+      }
+    }
+
+    function triggerImportBackup() {
+      getEl('importBackupFileInput')?.click();
+    }
+
+    function handleImportBackupFile(event) {
+      const file = event?.target?.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result || ''));
+          state = normalizeState(parsed);
+          saveState();
+          renderAll();
+          showToast('Backup restored');
+        } catch (err) {
+          showToast('Invalid JSON backup file');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function confirmResetSampleData() {
+      openConfirm('Reset Demo Data?', 'Replace current balances and billing cards with the default sample data?', () => {
+        state = createSampleState();
+        saveState();
+        initSmartBoardDefaults();
+        renderAll();
+        showToast('Demo data restored');
+      });
+    }
+
+    /* ==================== MODAL HELPERS ==================== */
+    function openSheet(id) {
+      const el = getEl(id);
+      if (el) el.classList.add('open');
+    }
+
+    function closeAllSheets() {
+      ['accountSheet', 'groupSheet', 'itemSheet', 'partialSheet', 'peopleSheet', 'confirmSheet'].forEach(id => {
+        const el = getEl(id);
+        if (el) el.classList.remove('open');
+      });
+    }
+
+    function onBackdropClick(e, id) {
+      if (e.target && e.target.id === id) {
+        if (id === 'confirmSheet') closeConfirmSheet();
+        else closeAllSheets();
+      }
+    }
+
+    function openConfirm(title, message, onAccept) {
+      pendingConfirmAction = onAccept;
+      setText('confirmTitle', title);
+      setText('confirmMessage', message);
+      openSheet('confirmSheet');
+    }
+
+    function closeConfirmSheet() {
+      pendingConfirmAction = null;
+      const el = getEl('confirmSheet');
+      if (el) el.classList.remove('open');
+    }
+
+    function runPendingConfirm() {
+      const fn = pendingConfirmAction;
+      closeConfirmSheet();
+      if (typeof fn === 'function') fn();
+    }
+
+    /* ==================== RENDER ALL ==================== */
+    function renderAll() {
+      const months = getAvailableMonths();
+      if (state.selectedMonth !== 'all' && !months.includes(state.selectedMonth)) {
+        state.selectedMonth = 'all';
+      }
+
+      const monthSel = getEl('monthFilterSelect');
+      if (monthSel) {
+        monthSel.innerHTML = `<option value="all">All Months</option>` + months.map(m => `<option value="${m}">${escapeHTML(formatMonthKeyLabel(m))}</option>`).join('');
+        monthSel.value = state.selectedMonth;
+      }
+
+      const bills = computeFilteredBillsData();
+      const ewBal = round2(state.accounts.eastwest.balance);
+      const bdoBal = round2(state.accounts.bdo.balance);
+      const remainingMoney = round2(ewBal + bdoBal - bills.semRemaining);
+
+      setText('heroRemainingValue', formatPHP(remainingMoney));
+      const periodLabel = `${formatMonthKeyLabel(state.selectedMonth)} • ${state.selectedCutoff === 'all' ? 'All Cut-offs' : formatCutoffLabel(state.selectedCutoff)}`;
+      setText('heroPeriodBadge', periodLabel);
+      setText('semSummaryFilterBadge', formatMonthKeyLabel(state.selectedMonth));
+
+      setText('breakdownEastwest', formatPHP(ewBal));
+      setText('breakdownBdo', formatPHP(bdoBal));
+      setText('breakdownSemBills', `−${formatPHP(bills.semRemaining)}`);
+      setText('breakdownTotal', formatPHP(remainingMoney));
+
+      const activePill = 'min-h-[34px] rounded-[10px] text-[0.7rem] font-extrabold bg-card text-espresso card-shadow transition px-1';
+      const idlePill = 'min-h-[34px] rounded-[10px] text-[0.7rem] font-bold text-muted transition px-1';
+      const b1 = getEl('cutoffBtnFirst');
+      const b2 = getEl('cutoffBtnSecond');
+      const b3 = getEl('cutoffBtnAll');
+      if (b1) b1.className = state.selectedCutoff === '1-15' ? activePill : idlePill;
+      if (b2) b2.className = state.selectedCutoff === '16-end' ? activePill : idlePill;
+      if (b3) b3.className = state.selectedCutoff === 'all' ? activePill : idlePill;
+
+      // Accounts
+      setText('eastwestBalanceDisplay', formatPHP(state.accounts.eastwest.balance));
+      setText('eastwestSavingsDeductedDisplay', `Savings deducted: ${formatPHP(state.accounts.eastwest.savingsDeducted || 0)}`);
+      setText('eastwestUpdatedDisplay', `Last updated: ${formatTimestamp(state.accounts.eastwest.lastUpdated)}`);
+
+      setText('bdoBalanceDisplay', formatPHP(state.accounts.bdo.balance));
+      setText('bdoUpdatedDisplay', `Last updated: ${formatTimestamp(state.accounts.bdo.lastUpdated)}`);
+
+      setText('mayaBalanceDisplay', formatPHP(state.accounts.maya.balance));
+      setText('mayaUpdatedDisplay', `Last updated: ${formatTimestamp(state.accounts.maya.lastUpdated)}`);
+      renderAccountHistory('mayaHistoryList', state.accounts.maya.history);
+
+      setText('maribankBalanceDisplay', formatPHP(state.accounts.maribank.balance));
+      setText('maribankUpdatedDisplay', `Last updated: ${formatTimestamp(state.accounts.maribank.lastUpdated)}`);
+      renderAccountHistory('maribankHistoryList', state.accounts.maribank.history);
+
+      // Sem summary
+      setText('semSummaryPaidMeta', `Paid ${formatPHP(bills.semPaid)} of ${formatPHP(bills.semTotal)} total`);
+      setText('semRegisteredRemaining', formatPHP(bills.semRemaining));
+      setText('othersOverallRemaining', formatPHP(bills.othersRemaining));
+      setText('billsLastUpdatedDisplay', `Last updated: ${formatTimestamp(state.billsLastUpdated)}`);
+      renderSemRegisteredItems(bills.semItems);
+
+      // Month-grouped bank cards
+      renderMonthGroupedBankCards(bills.matchingGroups);
+    }
+
+    function renderAccountHistory(containerId, history) {
+      const items = (history || []).slice(0, 2);
+      if (!items.length) {
+        setHTML(containerId, '');
+        return;
+      }
+      setHTML(containerId, items.map(h => `
+        <div class="flex items-center justify-between text-[0.69rem] font-semibold text-muted px-2 py-1 rounded-[9px] bg-linen">
+          <span class="truncate pr-2">${escapeHTML(h.note || h.type)}</span>
+          <span class="tabular-nums font-bold text-espresso shrink-0">${h.type === 'minus' || h.type === 'savings' ? '−' : '+'}${formatPHP(h.amount)}</span>
+        </div>
+      `).join(''));
+    }
+
+    function renderSemRegisteredItems(semItems) {
+      if (!semItems.length) {
+        setHTML('semRegisteredItemsList', `<div class="rounded-[14px] bg-card border border-dashed border-sandDark p-3 text-center text-[0.75rem] font-semibold text-muted">No Sem ★ items in this filter.</div>`);
+        return;
+      }
+      setHTML('semRegisteredItemsList', semItems.map(entry => {
+        const { groupId, bank, dueDate, cutoff, item, info } = entry;
+        const badgeCls = info.status === 'paid'
+          ? 'bg-sageSoft text-sage border-sage/30'
+          : info.status === 'partial'
+            ? 'bg-amberSoft text-amber border-amber/35'
+            : 'bg-linen text-muted border-sand';
+        const badgeText = info.status === 'paid'
+          ? 'PAID ✓'
+          : info.status === 'partial'
+            ? `Paid ${formatPHP(info.paid)} • Rem ${formatPHP(info.remaining)}`
+            : 'Partial Pay';
+
+        return `
+          <div class="rounded-[15px] bg-card border border-sand p-2.5 flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <button type="button" onclick="toggleSingleItemPaid('${groupId}', '${item.id}')" class="w-6 h-6 rounded-[8px] border-[1.8px] flex items-center justify-center shrink-0 ${info.status === 'paid' ? 'bg-sage border-sage text-white' : 'bg-linen border-sandDark text-muted'}">✓</button>
+                <button type="button" onclick="openEditItemModal('${groupId}', '${item.id}')" class="text-left text-[0.82rem] font-extrabold truncate ${info.status === 'paid' ? 'line-through text-muted' : 'text-espresso'}">${escapeHTML(item.desc)}</button>
+              </div>
+              <span class="text-[0.84rem] font-extrabold tabular-nums ${info.status === 'paid' ? 'text-sage line-through' : 'text-terra'}">${formatPHP(info.status === 'paid' ? info.total : info.remaining)}</span>
+            </div>
+            <div class="flex items-center justify-between flex-wrap gap-1 pl-8">
+              <div class="flex items-center gap-1 flex-wrap">
+                <span class="px-2 py-0.5 rounded-full text-[0.62rem] font-extrabold border ${getBankAccentClasses(bank)}">${escapeHTML(bank)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[0.62rem] font-extrabold bg-beige border border-sand text-espresso">📅 ${escapeHTML(formatDueDate(dueDate))}</span>
+                <span class="px-2 py-0.5 rounded-full text-[0.62rem] font-extrabold bg-linen border border-sand text-muted">${escapeHTML(formatCutoffLabel(cutoff))}</span>
+              </div>
+              <button type="button" onclick="openPartialModal('${groupId}', '${item.id}')" class="px-2 py-0.5 rounded-full text-[0.64rem] font-extrabold border ${badgeCls}">${badgeText}</button>
+            </div>
+          </div>
+        `;
+      }).join(''));
+    }
+
+    function renderMonthGroupedBankCards(groups) {
+      if (!groups.length) {
+        setHTML('monthGroupedBankCards', `<div class="rounded-[20px] bg-card border border-dashed border-sandDark p-5 text-center text-[0.8rem] font-semibold text-muted">No bank billing cards match this filter.</div>`);
+        return;
+      }
+
+      const monthBuckets = new Map();
+      groups.forEach(g => {
+        const mk = getMonthKey(g.dueDate);
+        if (!monthBuckets.has(mk)) monthBuckets.set(mk, []);
+        monthBuckets.get(mk).push(g);
+      });
+
+      const sortedMonths = Array.from(monthBuckets.keys()).sort((a, b) => b.localeCompare(a));
+      setHTML('monthGroupedBankCards', sortedMonths.map(mk => {
+        const cards = monthBuckets.get(mk) || [];
+        return `
+          <div class="flex flex-col gap-3">
+            <div class="px-1 text-[0.76rem] font-extrabold uppercase tracking-wider text-espresso">${escapeHTML(formatMonthKeyLabel(mk))}</div>
+            ${cards.map(grp => renderSingleBankCardHTML(grp)).join('')}
+          </div>
+        `;
+      }).join(''));
+    }
+
+    function renderSingleBankCardHTML(grp) {
+      const personGroups = groupItemsByPerson(grp.items);
+      let semTotal = 0, semRem = 0, othersTotal = 0, othersRem = 0, overallTotal = 0;
+
+      personGroups.forEach(pg => {
+        overallTotal = round2(overallTotal + pg.total);
+        if (pg.isSem) { semTotal = round2(semTotal + pg.total); semRem = round2(semRem + pg.remaining); }
+        else { othersTotal = round2(othersTotal + pg.total); othersRem = round2(othersRem + pg.remaining); }
+      });
+
+      const peopleHTML = personGroups.length ? personGroups.map(pg => `
+        <div class="${pg.isSem ? 'rounded-[16px] bg-amberSoft/40 border border-amber/35 p-3' : 'px-0.5'}">
+          <div class="flex items-center justify-between gap-2 mb-1.5">
+            <span class="text-[0.85rem] font-extrabold text-espresso">${pg.isSem ? 'Sem ★' : escapeHTML(pg.displayName)}</span>
+            <button type="button" onclick="togglePersonAllPaid('${grp.id}', '${escapeHTML(pg.key)}', ${pg.remaining > 0})" class="text-[0.69rem] font-extrabold underline ${pg.remaining > 0 ? 'text-sage' : 'text-muted'}">${pg.remaining > 0 ? 'Mark All Paid' : 'Unmark All'}</button>
+          </div>
+          <div class="flex flex-col gap-1.5">
+            ${pg.items.map(it => {
+              const { total, paid, remaining, status } = it.info;
+              return `
+                <div class="rounded-[13px] bg-card border border-sand p-2 flex flex-col gap-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <button type="button" onclick="toggleSingleItemPaid('${grp.id}', '${it.id}')" class="w-5 h-5 rounded-[6px] border flex items-center justify-center text-[0.7rem] shrink-0 ${status === 'paid' ? 'bg-sage border-sage text-white' : 'bg-linen border-sandDark text-transparent'}">✓</button>
+                      <button type="button" onclick="openEditItemModal('${grp.id}', '${it.id}')" class="text-left text-[0.8rem] font-bold truncate ${status === 'paid' ? 'line-through text-muted' : 'text-espresso'}">${escapeHTML(it.desc)}</button>
+                    </div>
+                    <span class="text-[0.82rem] font-extrabold tabular-nums shrink-0">${formatPHP(total)}</span>
+                  </div>
+                  <div class="flex items-center justify-between flex-wrap gap-1 pl-7">
+                    <span class="text-[0.63rem] font-bold text-muted">📅 ${escapeHTML(formatDueDate(getItemEffectiveDate(it, grp)))} • ${escapeHTML(formatCutoffLabel(getItemEffectiveCutoff(it, grp)))}</span>
+                    <div class="flex items-center gap-1">
+                      <button type="button" onclick="openPartialModal('${grp.id}', '${it.id}')" class="px-2 py-0.5 rounded-full text-[0.63rem] font-extrabold border ${status === 'paid' ? 'bg-sageSoft text-sage border-sage/30' : status === 'partial' ? 'bg-amberSoft text-amber border-amber/35' : 'bg-linen text-muted border-sand'}">${status === 'paid' ? 'PAID' : status === 'partial' ? `Rem ${formatPHP(remaining)}` : 'Partial'}</button>
+                      ${status === 'partial' ? `<button type="button" onclick="toggleSingleItemPaid('${grp.id}', '${it.id}')" class="px-2 py-0.5 rounded-full text-[0.62rem] font-extrabold bg-sageSoft text-sage">Pay Rem</button>` : ''}
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `).join('') : `<div class="text-[0.76rem] font-semibold text-muted text-center py-2">No items yet.</div>`;
+
+      return `
+        <article class="rounded-[24px] bg-card border-[1.5px] border-sand card-shadow overflow-hidden flex flex-col">
+          <div class="bg-beige/80 px-4 py-3 border-b border-sand flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-3 py-0.5 rounded-full text-[0.78rem] font-extrabold border ${getBankAccentClasses(grp.bank)}">${escapeHTML(grp.bank)}</span>
+              <span class="px-2.5 py-0.5 rounded-full text-[0.7rem] font-extrabold bg-card border border-sand text-espresso">📅 ${escapeHTML(formatDueDate(grp.dueDate))}</span>
+              <span class="px-2 py-0.5 rounded-full text-[0.68rem] font-extrabold bg-linen border border-sand text-muted">${escapeHTML(formatCutoffLabel(grp.cutoff))}</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="openGroupModal('${grp.id}')" class="px-2.5 py-1 rounded-[9px] bg-card border border-sand text-[0.7rem] font-extrabold text-espresso">Edit</button>
+              <button type="button" onclick="confirmDeleteGroup('${grp.id}')" class="px-2.5 py-1 rounded-[9px] bg-card border border-sand text-[0.7rem] font-extrabold text-terra">Delete</button>
+            </div>
+          </div>
+          <div class="p-4 flex flex-col gap-3">
+            ${peopleHTML}
+            <button type="button" onclick="openAddItemModal('${grp.id}')" class="min-h-[40px] rounded-[12px] bg-linen border border-dashed border-sandDark text-espresso font-extrabold text-[0.78rem] tap-scale">+ Add Item</button>
+          </div>
+          <div class="bg-beige/60 px-4 py-2.5 receipt-dashed grid grid-cols-3 gap-1.5 text-center text-[0.7rem]">
+            <div><div class="text-amber font-extrabold">Sem ★</div><div class="font-extrabold tabular-nums">${formatPHP(semTotal)}</div><div class="text-[0.62rem] text-terra font-bold">Rem ${formatPHP(semRem)}</div></div>
+            <div><div class="text-muted font-bold">Others</div><div class="font-extrabold tabular-nums">${formatPHP(othersTotal)}</div><div class="text-[0.62rem] text-amber font-bold">Rem ${formatPHP(othersRem)}</div></div>
+            <div><div class="text-muted font-bold">Overall</div><div class="font-extrabold tabular-nums">${formatPHP(overallTotal)}</div></div>
+          </div>
+        </article>
+      `;
+    }
+
+    /* ==================== INIT ==================== */
+    window.addEventListener('DOMContentLoaded', () => {
+      try {
+        initSmartBoardDefaults();
+        renderAll();
+      } catch (err) {
+        reportRuntimeError(err && err.message ? err.message : 'Initialization failed');
+      }
+    });
+  </script>
+</body>
+</html>
